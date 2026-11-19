@@ -2,10 +2,10 @@
 % ---- 4 Refatorização Cloud-Native ----
 % ----
 \chapter{Refatorização Cloud-Native}\label{sec:refatorizacao}
-Este capítulo descreve as alterações que serão feitas aos microsserviços para seguirem os princípios \textit{cloud-native} apresentados no capítulo 2. As regras de negócio e as rotas da API já existentes não mudam: muda a forma como cada componente é construído, configurado e executado. O \textit{Docker Compose} continuará a servir para programar no computador local.
+Este capítulo descreve as alterações que serão feitas aos microsserviços para seguirem os princípios \textit{cloud-native} apresentados no capítulo 2. As regras de negócio e as rotas da API já existentes não vão mudar: vai mudar a forma como cada componente é construído, configurado e executado. O \textit{Docker Compose} continuará a servir para programar no computador local.
 
 \section{Containerização Otimizada}\label{sec:containerizacao}
-Hoje, cada componente tem um \textit{Dockerfile} com uma única etapa, que parte da imagem oficial \texttt{node:24-\allowbreak alpine}, instala os pacotes de produção e copia o código. Os \textit{Dockerfiles} passarão a ter duas etapas (\textit{multi-stage build}) \parencite{docker_multistage}. Na primeira, serão instalados os pacotes, com os ficheiros temporários e a \textit{cache} que essa instalação deixa. Na segunda, que dará origem à imagem final, serão copiados apenas os pacotes de produção e o código. Assim, a imagem ficará só com o que é preciso para executar o componente, sem as ferramentas de desenvolvimento, os testes nem a \textit{cache} do \textit{npm}.
+Hoje, cada componente tem um \textit{Dockerfile} com uma única etapa, que parte da imagem oficial \texttt{node:24-\allowbreak alpine}, instala os pacotes de produção e copia o código. Os \textit{Dockerfiles} passarão a ter duas etapas (\textit{multi-stage build}) \parencite{docker_multistage}. Na primeira, serão instalados os pacotes, com os ficheiros temporários e a \textit{cache} que essa instalação deixa. Na segunda, que dará origem à imagem final, serão copiados apenas os pacotes de produção e o código. A imagem atual já deixa de fora os pacotes de desenvolvimento e os testes. Com as duas etapas, ficarão também de fora a \textit{cache} do \textit{npm} e os ficheiros temporários da instalação.
 
 As duas etapas usarão a variante \textit{alpine} do \textit{Node.js}, a mais pequena. A imagem final continuará a ser executada com o utilizador \texttt{node} e não com o administrador do sistema, para limitar o que um atacante conseguiria fazer se entrasse num \textit{container}. O tamanho de cada imagem, antes e depois da alteração, será apresentado na versão final do relatório.
 
@@ -14,7 +14,7 @@ O código dos microsserviços já lê a configuração das variáveis de ambient
 
 \begin{itemize}
    \item \textbf{ConfigMaps}, um por componente, com a configuração que não é secreta, como as portas, os nomes das bases de dados e os endereços dos outros componentes;
-   \item \textbf{Secrets}, com o que não pode ser exposto: as palavras-passe das bases de dados, a chave privada que assina os \textit{tokens} e a palavra-passe do primeiro administrador.
+   \item \textbf{Secrets}, com o que não pode ser exposto: as palavras-passe das bases de dados e do primeiro administrador e a chave privada que assina os \textit{tokens}, que a Autenticação lê de um ficheiro criado a partir do Secret.
 \end{itemize}
 
 Os Secrets não ficarão no repositório Git. As palavras-passe e a chave serão geradas pelo Helm na primeira instalação, como se explica no capítulo 5. Assim, a mesma imagem poderá ser usada em qualquer ambiente, do \textit{Minikube} ao AKS, mudando apenas a configuração.
@@ -30,7 +30,7 @@ O \textit{Kubernetes} precisa de saber se cada componente está a funcionar \par
 A API Gateway e o Orquestrador não têm base de dados, por isso as duas rotas responderão sempre com sucesso. A API Gateway não verificará a Autenticação, para que uma falha num microsserviço não faça o \textit{Kubernetes} retirar a própria porta de entrada. As rotas ficarão fora do caminho \texttt{/api}, por isso a API Gateway não as encaminhará, e as dos microsserviços só serão acessíveis dentro do \textit{cluster}.
 
 \section{Separação de Estados}\label{sec:estados}
-Os microsserviços não guardam estado em memória entre pedidos. A identidade de quem faz cada pedido vem no próprio \textit{token} JWT, e todos os dados ficam nas bases de dados \textit{MySQL}, que no \textit{Kubernetes} terão volumes persistentes. A API Gateway guarda em memória a chave pública da Autenticação, mas é só uma cópia, que volta a pedir quando é preciso. Por isso, qualquer réplica de um componente pode responder a qualquer pedido, e uma réplica pode ser substituída sem se perder informação.
+Os microsserviços não guardam estado em memória entre pedidos. A identidade de quem faz cada pedido vem no próprio \textit{token} JWT, e todos os dados ficam nas bases de dados \textit{MySQL}, que no \textit{Kubernetes} terão volumes persistentes. A API Gateway e a Frota guardam em memória a chave pública da Autenticação, mas é só uma cópia, que voltam a pedir quando é preciso. Por isso, qualquer réplica de um componente pode responder a qualquer pedido, e uma réplica pode ser substituída sem se perder informação.
 
 Para os componentes funcionarem com várias réplicas, falta só um ponto: hoje, a Autenticação cria as suas chaves no primeiro arranque. No \textit{Kubernetes}, as chaves virão de um Secret, para todas as réplicas assinarem os \textit{tokens} com a mesma chave. Os componentes não têm tarefas periódicas nem filas de mensagens, por isso várias réplicas podem correr ao mesmo tempo sem repetirem trabalho. Isto será confirmado com testes, com duas réplicas da Autenticação e da Frota.
 

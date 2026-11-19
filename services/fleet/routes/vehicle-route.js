@@ -1,7 +1,7 @@
 /**
  * Contém as assinaturas das rotas das bicicletas.
  *
- * @updatedAt  24-10-2026
+ * @updatedAt  19-11-2026
  */
 
 
@@ -311,7 +311,7 @@ router.delete('/:vehicleId', [authMiddleware.checkToken, authMiddleware.checkRol
  *     security:
  *       - bearerAuth: []
  *     summary: Receber a telemetria de uma bicicleta
- *     description: Guarda o nível de bateria e a localização enviados pela bicicleta (simulador). Os três campos são obrigatórios e têm de ser números. Só a própria bicicleta pode usar esta rota (token de veículo, com o ID da bicicleta do endereço).
+ *     description: Guarda o nível de bateria e a localização enviados pelo equipamento da bicicleta. Os três campos são obrigatórios e têm de ser números. Só a própria bicicleta pode usar esta rota (token de veículo, com o ID da bicicleta do endereço).
  *     parameters:
  *       - in: path
  *         name: vehicleId

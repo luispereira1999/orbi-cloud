@@ -1,7 +1,7 @@
 /**
  * Contém as assinaturas das rotas das zonas de operação.
  *
- * @updatedAt  24-10-2026
+ * @updatedAt  19-11-2026
  */
 
 
@@ -49,7 +49,7 @@ router.get('/', [authMiddleware.checkToken, authMiddleware.checkRole('customer',
  *     security:
  *       - bearerAuth: []
  *     summary: Criar uma zona de operação
- *     description: Cria uma zona com o nome (único), a região (Madeira ou Açores, define o IVA) e o contorno (pelo menos 3 pontos). Só o perfil admin pode usar esta rota.
+ *     description: Cria uma zona com o nome (único), a região (Madeira ou Açores) e o contorno (pelo menos 3 pontos). Só o perfil admin pode usar esta rota.
  *     requestBody:
  *       required: true
  *       content:

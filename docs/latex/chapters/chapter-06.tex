@@ -13,7 +13,7 @@ O Orquestrador será acessível através da API Gateway, como os outros microsse
    \item \textbf{Aplicar} (\texttt{POST /api/orchestrator/apply}): se concordar com o plano, o administrador envia-o de volta. O Orquestrador valida-o outra vez e aplica-o no \textit{cluster}.
 \end{enumerate}
 
-Separar os dois passos permite ao administrador ver o que vai acontecer antes de acontecer, o que é importante porque um modelo de linguagem pode interpretar mal uma instrução. O Orquestrador não vai guardar o plano entre os dois passos: vai recebê-lo de novo no segundo e voltar a validá-lo, por isso vai continuar a ser um componente sem estado, e um plano alterado pelo caminho também vai ser verificado. Pela mesma razão, o Orquestrador poderá ter várias réplicas.
+Separar os dois passos permite ao administrador ver o que vai acontecer antes de acontecer, o que é importante porque um modelo de linguagem pode interpretar mal uma instrução. O Orquestrador não vai guardar o plano entre os dois passos: vai recebê-lo de novo no segundo e voltar a validá-lo, por isso vai ser um componente sem estado, e um plano alterado pelo caminho também vai ser verificado. Pela mesma razão, o Orquestrador poderá ter várias réplicas.
 
 \section{Interface em Linguagem Natural}\label{sec:ia-linguagem}
 Para interpretar as instruções, o Orquestrador usará um modelo de linguagem gratuito, executado dentro do próprio \textit{cluster} com o \textit{Ollama} \parencite{ollama}. O modelo escolhido é o \textit{Qwen2.5} \parencite{qwen2024qwen25}, um modelo de linguagem de código aberto, na versão de três mil milhões de parâmetros, que é suficientemente pequena para correr sem placa gráfica, embora mais devagar do que com uma.
@@ -42,8 +42,8 @@ O Orquestrador aceitará uma lista fechada de ações:
    \item \textbf{Escalar} um componente, alterando o número de réplicas do seu Deployment;
    \item \textbf{Mudar os recursos} de um componente, alterando os valores reservados e máximos de processador e de memória no seu Deployment;
    \item \textbf{Escalamento automático}, criando ou alterando o HPA de um componente, com o mínimo e o máximo de réplicas e a percentagem de processador;
-   \item \textbf{Limitar o \textit{namespace}}, criando um LimitRange que define os recursos que cada \textit{container} pode usar, quando não indica os seus;
-   \item \textbf{Regras de rede}, aplicando uma NetworkPolicy de um conjunto predefinido, como isolar as bases de dados ou permitir que um microsserviço só receba pedidos da API Gateway.
+   \item \textbf{Limitar o \textit{namespace}}, criando um LimitRange com o máximo de processador e de memória por \textit{container};
+   \item \textbf{Regras de rede}, aplicando uma das duas NetworkPolicies predefinidas, que isolam cada base de dados para só aceitar ligações do seu microsserviço.
 \end{itemize}
 
 A partir da ação, o Orquestrador gerará o manifesto do objeto a alterar, que será mostrado no plano. A tabela seguinte mostra alguns exemplos.
@@ -74,9 +74,9 @@ As regras de segurança serão verificadas no código do Orquestrador e não pel
 \begin{itemize}
    \item a ação é uma das ações permitidas e tem apenas os campos esperados;
    \item nas ações que mudam as réplicas, os recursos ou o HPA, o alvo é um dos três componentes da aplicação (a API Gateway e os dois microsserviços), e nunca o próprio Orquestrador, as bases de dados, o \textit{Ollama} ou os Secrets;
-   \item as NetworkPolicies são sempre do conjunto predefinido e só restringem as ligações, por isso podem proteger as bases de dados, mas nunca abrir acessos novos;
-   \item um LimitRange nunca fica abaixo dos recursos que os componentes já usam, para não impedir o \textit{MySQL} ou o \textit{Ollama} de voltarem a arrancar;
-   \item a alteração fica dentro dos limites definidos: entre uma e cinco réplicas, no máximo um núcleo de processador e 1 GB de memória por \textit{container}, e os valores reservados nunca acima dos máximos;
+   \item as NetworkPolicies são sempre uma das duas predefinidas, que só restringem as ligações às bases de dados e nunca abrem acessos novos;
+   \item os máximos de um LimitRange nunca ficam abaixo do maior limite que o Helm Chart dá aos componentes, para não impedir o \textit{MySQL} ou o \textit{Ollama} de voltarem a arrancar;
+   \item a alteração fica dentro dos limites definidos: entre uma e cinco réplicas e, nos recursos de um componente, no máximo um núcleo e 1 GB por \textit{container}, com os valores reservados nunca acima dos máximos;
 % [entrega final] \item nada é apagado;
    \item um componente com escalamento automático não é escalado à mão, porque o HPA desfaria a alteração. Nesse caso, a ação é recusada e o administrador é aconselhado a alterar o HPA.
 \end{itemize}

@@ -1783,7 +1783,7 @@
                }
             ],
             "summary": "Receber a telemetria de uma bicicleta",
-            "description": "Guarda o nível de bateria e a localização enviados pela bicicleta (simulador). Os três campos são obrigatórios e têm de ser números. Só a própria bicicleta pode usar esta rota (token de veículo, com o ID da bicicleta do endereço).",
+            "description": "Guarda o nível de bateria e a localização enviados pelo equipamento da bicicleta. Os três campos são obrigatórios e têm de ser números. Só a própria bicicleta pode usar esta rota (token de veículo, com o ID da bicicleta do endereço).",
             "parameters": [
                {
                   "in": "path",
@@ -2349,7 +2349,7 @@
                }
             ],
             "summary": "Criar uma zona de operação",
-            "description": "Cria uma zona com o nome (único), a região (Madeira ou Açores, define o IVA) e o contorno (pelo menos 3 pontos). Só o perfil admin pode usar esta rota.",
+            "description": "Cria uma zona com o nome (único), a região (Madeira ou Açores) e o contorno (pelo menos 3 pontos). Só o perfil admin pode usar esta rota.",
             "requestBody": {
                "required": true,
                "content": {

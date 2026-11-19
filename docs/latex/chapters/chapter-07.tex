@@ -25,7 +25,7 @@ Os testes e a validação do Chart vão correr ao mesmo tempo, e a construção 
 % [entrega final] O resultado aparece em cada \textit{pull request}, para os autores só juntarem à \textit{branch} principal as alterações que passem.
 
 \section{Testes}\label{sec:ci-testes}
-A primeira tarefa correrá, com o \textit{Jest} (uma biblioteca de testes para \textit{JavaScript}), os testes unitários, que já existem nos componentes atuais e cobrem as validações, as regras de negócio e as respostas de cada rota. A tarefa será repetida para cada componente (a API Gateway, os dois microsserviços e o Orquestrador), em paralelo, por isso um erro num componente aparecerá logo identificado.
+A primeira tarefa correrá, com o \textit{Jest} (uma biblioteca de testes para \textit{JavaScript}), os testes unitários, que já existem nos componentes atuais e cobrem as validações, as regras de negócio e as respostas das rotas. A tarefa será repetida para cada componente (a API Gateway, os dois microsserviços e o Orquestrador), em paralelo, por isso um erro num componente aparecerá logo identificado.
 % [entrega final] Em cada um, a \textit{pipeline} instala os pacotes com o \texttt{npm ci}, que usa exatamente as versões registadas no repositório, e corre o \texttt{npm run test:unit}.
 
 Os testes unitários não precisam de bases de dados, porque essas partes são substituídas por simulações.

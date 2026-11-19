@@ -1,7 +1,7 @@
 /**
  * Contém as validações para verificar se os campos que são recebidos nos pedidos HTTP são válidos.
  *
- * @updatedAt  23-10-2026
+ * @updatedAt  19-11-2026
  */
 
 
@@ -28,9 +28,6 @@ module.exports = {
 
    // se é uma longitude: um número de -180 a 180 (ex: -16.9088)
    LONGITUDE: (value) => typeof value === 'number' && Number.isFinite(value) && value >= -180 && value <= 180,
-
-
-   // se é um preço: um número maior ou igual a 0 (ex: 1.5)
 
 
    // se um texto não ultrapassou um limite máximo de caracteres

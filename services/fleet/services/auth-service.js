@@ -4,7 +4,7 @@
  * As chaves públicas (JWKS) ficam guardadas em memória, para não serem pedidas em cada pedido.
  * Todas as funções devolvem um objeto { value }.
  *
- * @updatedAt  24-10-2026
+ * @updatedAt  19-11-2026
  */
 
 
@@ -17,6 +17,10 @@ const timeout = Number(process.env.AUTH_TIMEOUT_MS);
 // sem o endereço do JWKS, a Frota não arranca
 if (!jwksUrl)
    throw new Error('Falta no \'.env\' o endereço das chaves públicas (JWKS_URL).');
+
+// sem um tempo máximo válido, a Frota não arranca (com um valor inválido, os pedidos à Autenticação falhavam todos)
+if (!Number.isInteger(timeout) || timeout <= 0)
+   throw new Error('Falta no \'.env\' o tempo máximo de espera pela Autenticação, em milissegundos (AUTH_TIMEOUT_MS).');
 
 // tempo mínimo entre dois pedidos ao JWKS por causa de um 'kid' desconhecido,
 // para tokens com um 'kid' inventado não fazerem um pedido à Autenticação de cada vez

@@ -1,5 +1,5 @@
 /**
- * Gera o token de uma bicicleta, com que o equipamento (o simulador) se autentica para enviar a telemetria.
+ * Gera o token de uma bicicleta, com que o seu equipamento se autentica para enviar a telemetria.
  *
  * Uso: 'npm run generate-vehicle-token -- <ID da bicicleta>' (o ID é o 'id' que a API devolve quando o gestor cria a bicicleta).
  * Para guardar só o token num ficheiro: 'npm run --silent generate-vehicle-token -- <ID> > token.txt'.
@@ -7,7 +7,7 @@
  * O token tem o perfil 'vehicle' e o ID da bicicleta no 'sub', dura um ano e só vale na telemetria dessa bicicleta.
  * Precisa das chaves RSA (ver 'npm run generate-keys') e do '.env'. Não usa a base de dados nem a rede.
  *
- * @updatedAt  27-10-2026
+ * @updatedAt  19-11-2026
  */
 
 
