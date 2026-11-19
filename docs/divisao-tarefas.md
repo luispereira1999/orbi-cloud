@@ -50,8 +50,9 @@ Combinado antes de começar, para se poder trabalhar ao mesmo tempo. Quem precis
 - **Imagens:** `ghcr.io/luispereira1999/orbi-<componente>` (`gateway`, `auth`, `fleet`, `orchestrator`), públicas.
 - **Portas:** gateway 3000, Autenticação 3001, Frota 3002 e **Orquestrador 3005** (as portas 3003 e 3004 eram das Viagens e da Faturação).
 - **Probes:** `GET /health/live` e `GET /health/ready`, na porta de cada componente.
-- **Variáveis de ambiente:** os nomes que já estão no `docker-compose.yml`. No Orquestrador, `OLLAMA_URL`, `OLLAMA_MODEL`, `JWKS_URL`, `JWT_ISSUER` e os limites dos *guardrails* (a C define os nomes e passa-os à B).
-- **Nomes no Kubernetes:** *namespace* `orbi`. Os Deployments chamam-se como os componentes (`gateway`, `auth`, `fleet`, `orchestrator`), com o rótulo `app: <nome>`.
+- **Variáveis de ambiente:** os nomes que já estão no `docker-compose.yml`. No Orquestrador, `OLLAMA_URL`, `OLLAMA_MODEL`, `JWKS_URL`, `JWT_ISSUER` e os limites dos *guardrails* (a C define os nomes e passa-os à B). Entre eles, o mínimo de CPU e de memória de um LimitRange, que a B põe igual ao maior limite (`resources.limits`) que o Chart dá a um *container*, incluindo o MySQL e o Ollama.
+- **Nomes no Kubernetes:** *namespace* `orbi`. Os Deployments chamam-se como os componentes (`gateway`, `auth`, `fleet`, `orchestrator`), com o rótulo `app: <nome>`. Os StatefulSets dos MySQL chamam-se `mysql-auth` e `mysql-fleet`, com o mesmo rótulo, e as suas *probes* usam o `mysqladmin ping` (*exec*), para não dependerem da rede.
+- **Regras de rede (C):** o Orquestrador só aplica duas NetworkPolicies, uma para cada MySQL, que só aceita ligações do seu microsserviço (`app: auth` para o `mysql-auth`, `app: fleet` para o `mysql-fleet`) na porta 3306. Precisam do Minikube com `--cni=calico`.
 - **Rota do Orquestrador:** prefixo `/api/orchestrator` no `gateway/config/routes-config.js` (feito pela C), com mais tempo de espera do que os 10 s do `PROXY_TIMEOUT_MS`, porque o modelo pode demorar a responder.
 - **Secrets (B):** a palavra-passe do administrador também é gerada pelo Helm (as NOTES do Chart mostram o comando para a ler), e os Secrets ficam depois do `helm uninstall` (`helm.sh/resource-policy: keep`), como os volumes.
 

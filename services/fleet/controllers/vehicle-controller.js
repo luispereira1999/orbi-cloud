@@ -1,7 +1,7 @@
 /**
  * Contém as funções responsáveis por controlar as interações com a API relacionadas com as bicicletas.
  *
- * @updatedAt  23-10-2026
+ * @updatedAt  19-11-2026
  */
 
 
@@ -181,7 +181,7 @@ module.exports = {
 
 
    /**
-    * Receber a telemetria de uma bicicleta (enviada pelo simulador): o nível de bateria e a localização.
+    * Receber a telemetria de uma bicicleta (enviada pelo equipamento da bicicleta): o nível de bateria e a localização.
     *
     * @param   Request   request   pedido HTTP (params: vehicleId; corpo: { battery, latitude, longitude })
     * @param   Response  response  resposta HTTP
@@ -204,7 +204,7 @@ module.exports = {
          if (!vehicleUpdated.value)
             return sendFailureResponse(response, 404, 'A bicicleta não existe.');
 
-         // o simulador não precisa de dados de volta, só de saber que correu bem
+         // o equipamento não precisa de dados de volta, só de saber que correu bem
          sendSuccessResponse(response, 200, 'Telemetria recebida com sucesso!', []);
       } catch (exception) {
          console.error(exception);

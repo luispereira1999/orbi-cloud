@@ -4,7 +4,7 @@
  * Os tokens são assinados com a chave privada (algoritmo RS256), que só este serviço conhece.
  * O gateway e os outros serviços validam-nos com a chave pública correspondente.
  *
- * @updatedAt  27-10-2026
+ * @updatedAt  19-11-2026
  */
 
 
@@ -14,9 +14,9 @@ const path = require('path');
 const jwt = require('jsonwebtoken');
 
 
-// a chave privada é lida uma vez no arranque
+// a chave privada é lida uma vez no arranque, do mesmo caminho onde o 'npm run generate-keys' a cria
 // (se não existir, o serviço não arranca)
-const privateKeyPath = path.resolve(__dirname, '..', process.env.JWT_PRIVATE_KEY_PATH);
+const privateKeyPath = path.resolve(__dirname, '..', process.env.JWT_PRIVATE_KEY_PATH || 'keys/private.pem');
 if (!fs.existsSync(privateKeyPath))
    throw new Error(`A chave privada não existe em '${privateKeyPath}'. Correr 'npm run generate-keys'.`);
 

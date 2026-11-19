@@ -4,24 +4,30 @@
  *
  * Fora do Docker: correr uma vez 'npm run generate-keys'.
  *
- * As chaves ficam em 'keys/' e nunca vão para o Git.
- * Se já existirem, não são substituídas (senão todos os tokens emitidos deixavam de ser válidos).
+ * A chave privada fica no caminho do JWT_PRIVATE_KEY_PATH (por omissão, 'keys/private.pem') e a pública ao lado,
+ * em 'public.pem'. As chaves nunca vão para o Git.
+ * Se a chave privada já existir, não é substituída (senão todos os tokens emitidos deixavam de ser válidos).
+ * No Kubernetes, a chave vem de um Secret, por isso já existe e este script não faz nada.
  *
- * @updatedAt  15-10-2026
+ * @updatedAt  19-11-2026
  */
 
+
+// carregar as variáveis do ficheiro '.env' antes de tudo o resto (no Docker não existe, e vêm do 'docker-compose.yml')
+require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const keysFolder = path.join(__dirname, '..', 'keys');
-const privateKeyPath = path.join(keysFolder, 'private.pem');
+// o mesmo caminho que o serviço usa para ler a chave (ver 'utils/token-util.js')
+const privateKeyPath = path.resolve(__dirname, '..', process.env.JWT_PRIVATE_KEY_PATH || 'keys/private.pem');
+const keysFolder = path.dirname(privateKeyPath);
 const publicKeyPath = path.join(keysFolder, 'public.pem');
 
 
 if (fs.existsSync(privateKeyPath)) {
-   console.log('As chaves já existem em keys/. Para gerar novas, apagar primeiro os ficheiros .pem.');
+   console.log(`A chave privada já existe em '${privateKeyPath}'. Para gerar novas chaves, apagar primeiro os ficheiros .pem.`);
    process.exit(0);
 }
 
@@ -35,4 +41,4 @@ fs.mkdirSync(keysFolder, { recursive: true });
 fs.writeFileSync(privateKeyPath, privateKey);
 fs.writeFileSync(publicKeyPath, publicKey);
 
-console.log('Chaves geradas em keys/private.pem e keys/public.pem.');
+console.log(`Chaves geradas em '${privateKeyPath}' e '${publicKeyPath}'.`);

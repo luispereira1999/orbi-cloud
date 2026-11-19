@@ -35,6 +35,10 @@ const publicRoutes = [
    { method: 'POST', path: '/api/auth/login' }
 ];
 
+// sem um tempo máximo válido, o gateway não arranca (com um valor inválido, os pedidos falhavam todos)
+if (!Number.isInteger(proxyTimeout) || proxyTimeout <= 0)
+   throw new Error('Falta no \'.env\' o tempo máximo de espera pelos microsserviços, em milissegundos (PROXY_TIMEOUT_MS).');
+
 // sem o endereço de um microsserviço, o gateway não arranca
 for (const service of services) {
    if (!service.target)

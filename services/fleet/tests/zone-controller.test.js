@@ -16,8 +16,8 @@ const ZoneController = require('../controllers/zone-controller');
 const { createResponse, getBody, validId, funchalBoundary } = require('./helpers');
 
 
-const madeira = { id: 1, name: 'Madeira', vatRate: 22 };
-const azores = { id: 2, name: 'Açores', vatRate: 16 };
+const madeira = { id: 1, name: 'Madeira' };
+const azores = { id: 2, name: 'Açores' };
 
 const createZone = (data = {}) => ({ id: validId, name: 'Funchal Centro', region: 'Madeira', boundary: funchalBoundary, ...data });
 

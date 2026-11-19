@@ -10,6 +10,10 @@
  *
  * Uso: 'npm run test:system' na raiz do projeto (depois de 'npm ci' na raiz e em 'services/auth').
  *
+ * Por defeito usa o Docker Compose local (http://localhost:3000, o administrador do 'docker-compose.yml' e a chave privada
+ * de 'services/auth/keys'). Noutro local (ex: o Minikube), muda-se com as variáveis de ambiente BASE_URL, ADMIN_EMAIL,
+ * ADMIN_PASSWORD e JWT_PRIVATE_KEY_PATH.
+ *
  * @updatedAt  19-11-2026
  */
 
@@ -33,8 +37,15 @@ if (!fs.existsSync(path.join(authFolder, 'node_modules'))) {
 
 const collection = require('./system-postman-collection.json');
 
+// valores das variáveis de ambiente que substituem os da coleção (os que não estiverem definidos ficam com os da coleção)
+const environmentValues = Object.fromEntries(Object.entries({
+   baseUrl: process.env.BASE_URL?.replace(/\/$/, ''),
+   adminEmail: process.env.ADMIN_EMAIL,
+   adminPassword: process.env.ADMIN_PASSWORD
+}).filter(([, value]) => value));
+
 // 1.ª parte: estado dos serviços, contas, zona e bicicleta
-runPart(collection.item.slice(0, 2).map((folder) => folder.name), {}, (firstSummary, variables) => {
+runPart(collection.item.slice(0, 2).map((folder) => folder.name), environmentValues, (firstSummary, variables) => {
    if (!variables.vehicleId) {
       console.error('A bicicleta não foi criada: não é possível continuar o percurso.');
       finish([firstSummary]);
