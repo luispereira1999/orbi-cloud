@@ -1,0 +1,60 @@
+% ----
+% ---- 3 Arquitetura ----
+% ----
+\chapter{Arquitetura}\label{sec:arquitetura}
+Este capítulo descreve os componentes da Orbi e a forma como serão organizados no \textit{cluster} \textit{Kubernetes}.
+
+\section{Visão Geral}\label{sec:visao-geral}
+A Orbi segue uma arquitetura de microsserviços, em que o sistema é dividido em serviços pequenos, cada um responsável por uma parte do negócio e com os seus próprios dados \parencite{fowler2014microservices}. Os utilizadores têm um de três perfis: o cliente, que vê no mapa as bicicletas disponíveis, o gestor, que acompanha a frota e as intervenções de manutenção, e o administrador, que configura o sistema. Todos usam a mesma aplicação móvel, que comunica com o sistema através de uma API REST.
+
+O sistema atual tem os seguintes componentes:
+
+\begin{itemize}
+   \item \textbf{API Gateway:} o único ponto de entrada, que valida a identidade de quem faz cada pedido e o encaminha para o microsserviço certo;
+   \item \textbf{Autenticação e Utilizadores:} o registo, o início de sessão, a emissão dos \textit{tokens} e a gestão das contas e dos perfis;
+   \item \textbf{Frota:} as bicicletas, a sua localização e bateria, as zonas de operação e as intervenções de manutenção.
+\end{itemize}
+
+Cada microsserviço tem a sua própria base de dados \textit{MySQL} e nenhum lê a base de dados do outro. Os componentes comunicam por pedidos REST. Por exemplo, a API Gateway pergunta à Autenticação se a conta de quem faz o pedido ainda existe.
+
+Neste trabalho será acrescentado um novo microsserviço, o Orquestrador, com o módulo de inteligência artificial que gere o \textit{cluster} a partir de instruções em linguagem natural. Para interpretar essas instruções, o Orquestrador usará um modelo de linguagem executado dentro do próprio \textit{cluster}, com o \textit{Ollama}, uma ferramenta que executa modelos de linguagem em máquinas próprias, sem depender de serviços pagos.
+
+\section{Componentes no Kubernetes}\label{sec:componentes-k8s}
+Todos os componentes ficarão num único \textit{namespace} do \textit{Kubernetes}, o espaço que os agrupa e separa do resto do \textit{cluster}. A tabela seguinte mostra como cada componente será executado.
+
+\begin{table}[H]
+\caption{Componentes da Orbi no \textit{Kubernetes}.}\label{tab:componentes-k8s}
+\centering
+\begin{tabularx}{\textwidth}{|Y|l|l|l|}
+\hline
+\textbf{Componente} & \textbf{Objeto do \textit{Kubernetes}} & \textbf{Réplicas} & \textbf{Volume persistente} \\
+\hline
+API Gateway & Deployment, com HPA & 1 a 3 por omissão, automático & Não \\
+\hline
+Autenticação e Frota & Deployment & Configurável & Não \\
+\hline
+Orquestrador & Deployment & Configurável & Não \\
+\hline
+Bases de dados \textit{MySQL} (duas) & StatefulSet & 1 & Sim \\
+\hline
+\textit{Ollama} & Deployment & 1 & Sim (o modelo) \\
+\hline
+\end{tabularx}
+\end{table}
+
+Os componentes sem estado (a API Gateway, os microsserviços e o Orquestrador) serão executados como Deployments, que permitem ter várias réplicas iguais e substituí-las a qualquer momento. As bases de dados guardam dados, por isso serão executadas como StatefulSets, o tipo de objeto para componentes que guardam dados, cada um com um volume persistente, pedido ao \textit{Kubernetes} através de um PersistentVolumeClaim (PVC), que se mantém quando o \textit{container} é reiniciado. O \textit{Ollama} também terá um volume, para que o modelo de linguagem, com cerca de 2 GB, não seja descarregado em cada arranque. Cada componente terá um Service, que lhe dá um nome e um endereço estáveis dentro do \textit{cluster}, e receberá a sua configuração de um ConfigMap e os segredos de um Secret. As imagens dos \textit{containers} serão guardadas no \textit{GitHub Container Registry} (GHCR).
+
+A figura seguinte mostra a organização do sistema no \textit{cluster}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/arquitetura-kubernetes.pdf}
+\caption{Arquitetura da Orbi no \textit{Kubernetes}.}\label{fig:arquitetura-k8s}
+\end{figure}
+
+\section{Rede e Segurança}\label{sec:rede-seguranca}
+Só a API Gateway será acessível de fora do \textit{cluster}. No \textit{Minikube}, será através de um Service do tipo NodePort, que abre uma porta fixa em cada nó do \textit{cluster}. No AKS, terá de receber os pedidos por HTTPS, e a forma de o fazer será definida na publicação, no fim do trabalho. Os restantes componentes terão apenas endereços internos, por isso as bases de dados e as rotas que os componentes só usam entre si não serão alcançáveis de fora.
+
+A identidade dos utilizadores será validada com \textit{tokens} JWT (\textit{JSON Web Token}), um formato de \textit{token} assinado digitalmente, como no sistema atual. A Autenticação assina cada \textit{token} com uma chave privada que só ela conhece, e a API Gateway e os microsserviços confirmam a assinatura com a chave pública correspondente. A API Gateway verifica quem faz o pedido, e cada microsserviço verifica o que esse perfil pode fazer. As rotas do Orquestrador só serão acessíveis ao administrador.
+
+O Orquestrador poderá aplicar NetworkPolicies, regras que dizem que componentes podem comunicar entre si, por exemplo para que cada base de dados só aceite ligações do seu microsserviço, como se descreve no capítulo 6. Estas regras só têm efeito se o \textit{cluster} usar uma rede que as suporte, e no \textit{Minikube} isso obriga a iniciá-lo com o \textit{Calico}, um \textit{plugin} de rede que as suporta. Por fim, o Orquestrador terá uma ServiceAccount própria, uma identidade no \textit{Kubernetes} com permissões apenas sobre os objetos que pode alterar, para que um pedido mal interpretado nunca consiga mexer no resto do \textit{cluster}.

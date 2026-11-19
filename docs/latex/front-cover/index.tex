@@ -1,0 +1,14 @@
+\renewcommand{\contentsname}{ÍNDICE}
+%\renewcommand{\contentsname}{TABLE OF CONTENTS}
+\tableofcontents\makeatother
+
+% Índices de figuras e de tabelas: os dois na mesma página, a seguir ao índice
+% (o template já os acrescenta ao índice, como o resumo e o próprio índice)
+\renewcommand{\listfigurename}{ÍNDICE DE FIGURAS}
+\renewcommand{\listtablename}{ÍNDICE DE TABELAS}
+\cleardoublepage
+\listoffigures
+\vspace{1cm}
+% sem o \clearpage, o índice de tabelas fica na mesma página do de figuras
+{\let\clearpage\relax
+\listoftables}

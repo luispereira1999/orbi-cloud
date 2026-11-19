@@ -1,0 +1,113 @@
+# As bases de dados arrancam sem tabelas.
+# As tabelas e os dados iniciais são criados por cada serviço, com 'npm run migrate'
+# (nos serviços que correm aqui em containers, isso acontece sozinho no arranque).
+#
+# Iniciar tudo:                        docker compose up -d
+# Iniciar depois de alterar o código:  docker compose up -d --build
+# Iniciar só as bases de dados:        docker compose up -d mysql-auth   (e os serviços com 'npm run start:dev')
+#
+# As portas das bases de dados só ficam abertas para este computador ('127.0.0.1'):
+# servem para o 'npm run start:dev' e para ver as bases de dados, e outros aparelhos na mesma rede não lhes chegam.
+services:
+  # API Gateway: o único serviço da aplicação com a porta aberta para fora (também para outros aparelhos na mesma rede)
+  gateway:
+    build: ./gateway
+    init: true  # faz o container parar logo com 'docker compose stop'
+    restart: unless-stopped  # se o serviço for abaixo, o Docker volta a iniciá-lo (exceto depois de um "docker compose stop")
+    environment:
+      PORT: 3000
+      # dentro do Docker, cada serviço chega aos outros pelo nome que tem neste ficheiro
+      AUTH_SERVICE_URL: http://auth:3001
+      FLEET_SERVICE_URL: http://fleet:3002
+      PROXY_TIMEOUT_MS: 10000
+      # chaves públicas com que o gateway valida os tokens, e o emissor (igual ao JWT_ISSUER da Autenticação)
+      JWKS_URL: http://auth:3001/internal/jwks.json
+      JWT_ISSUER: orbi-auth
+    ports: ["3000:3000"]
+    depends_on: [auth, fleet]
+
+  # microsserviço de Autenticação e Utilizadores (sem 'ports': só se chega a ele pelo gateway)
+  auth:
+    build: ./services/auth
+    init: true
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      DB_HOST: mysql-auth
+      DB_PORT: 3306
+      DB_USER: auth
+      DB_PASSWORD: auth
+      DB_NAME: auth
+      JWT_PRIVATE_KEY_PATH: keys/private.pem
+      JWT_ISSUER: orbi-auth
+      JWT_EXPIRES_IN: 7d
+      # administrador criado no arranque, só se ainda não existir nenhum (mudar a palavra-passe fora deste computador)
+      ADMIN_NAME: Administrador Orbi
+      ADMIN_EMAIL: admin@orbi.test
+      ADMIN_PASSWORD: 'Orbi2026!'
+    volumes:
+      # as chaves não ficam dentro da imagem: ficam na pasta 'services/auth/keys' do computador, onde se podem ver.
+      # se não existirem, são geradas no arranque (as mesmas servem para o 'npm run start:dev')
+      - ./services/auth/keys:/app/keys
+    depends_on:
+      # só arranca quando o MySQL já aceita ligações, porque atualiza a base de dados no arranque
+      mysql-auth:
+        condition: service_healthy
+
+  # microsserviço de Frota (sem 'ports': só se chega a ele pelo gateway)
+  fleet:
+    build: ./services/fleet
+    init: true
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      DB_HOST: mysql-fleet
+      DB_PORT: 3306
+      DB_USER: fleet
+      DB_PASSWORD: fleet
+      DB_NAME: fleet
+      # chaves públicas com que valida os tokens, o emissor (igual ao JWT_ISSUER da Autenticação) e o tempo máximo à espera da Autenticação
+      JWKS_URL: http://auth:3001/internal/jwks.json
+      JWT_ISSUER: orbi-auth
+      AUTH_TIMEOUT_MS: 10000
+    depends_on:
+      # só arranca quando o MySQL já aceita ligações, porque atualiza a base de dados no arranque
+      mysql-fleet:
+        condition: service_healthy
+
+  mysql-auth:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: auth
+      MYSQL_USER: auth
+      MYSQL_PASSWORD: auth
+    ports: ["127.0.0.1:3307:3306"]
+    volumes:
+      - mysql-auth:/var/lib/mysql
+    healthcheck:
+      # pergunta ao MySQL se já aceita ligações ('127.0.0.1' e não 'localhost', para não responder cedo demais na primeira vez que arranca)
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uauth", "-pauth"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mysql-fleet:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: fleet
+      MYSQL_USER: fleet
+      MYSQL_PASSWORD: fleet
+    ports: ["127.0.0.1:3308:3306"]
+    volumes:
+      - mysql-fleet:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ufleet", "-pfleet"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql-auth:
+  mysql-fleet:

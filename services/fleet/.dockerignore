@@ -1,0 +1,14 @@
+# ficheiros que não entram na imagem
+
+# os pacotes são instalados dentro da imagem
+node_modules/
+
+# os segredos nunca ficam dentro da imagem: chegam ao container pelo docker-compose.yml
+.env
+
+# não são precisos para correr a API
+tests/
+*postman-collection.json
+Dockerfile
+.dockerignore
+.gitignore

@@ -1,0 +1,39 @@
+{
+  "name": "orbi-auth",
+  "version": "1.0.0",
+  "description": "Microsserviço de Autenticação e Utilizadores do Orbi: registo, login, tokens JWT e perfis de acesso.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "start:dev": "nodemon index.js",
+    "generate-keys": "node scripts/generate-keys.js",
+    "generate-vehicle-token": "node scripts/generate-vehicle-token.js",
+    "migrate": "node scripts/migrate.js",
+    "create-first-admin": "node scripts/create-first-admin.js",
+    "api-docs": "node scripts/generate-docs.js",
+    "test:unit": "jest",
+    "test:integration": "newman run auth-postman-collection.json"
+  },
+  "author": "Orbi",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^16.6.1",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.24.5",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2",
+    "newman": "^6.2.2",
+    "nodemon": "^3.1.14",
+    "swagger-jsdoc": "^6.2.8"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "setupFilesAfterEnv": [
+      "<rootDir>/tests/setup.js"
+    ]
+  }
+}

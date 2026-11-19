@@ -1,0 +1,26 @@
+\begingroup
+\begin{flushleft}
+\bfseries
+\fontfamily{phv}
+{\fontsize{14}{16.8}\selectfont
+		PLATAFORMA PARA GESTÃO DE MOBILIDADE URBANA}
+
+\mdseries		% Texto normal, não bold
+{\fontsize{14}{16.8}\selectfont
+		MODERNIZAÇÃO CLOUD-NATIVE COM HELM E IA}
+\end{flushleft}
+\normalsize
+\let\clearpage\relax
+
+\chapter{resumo}
+\endgroup
+
+% Na entrega final: passar ao passado o que estiver feito, e a última frase passa a falar também
+% da instalação, dos testes e dos resultados.
+A Orbi é uma plataforma para gerir o aluguer de bicicletas elétricas partilhadas, desenvolvida com uma arquitetura de microsserviços na unidade curricular de Arquiteturas e Integração de Sistemas. Para o foco ficar na modernização, neste trabalho a Orbi fica só com dois microsserviços, a Autenticação e Utilizadores e a Frota. Este trabalho especifica a modernização desse sistema segundo os padrões \textit{cloud-native}, em quatro fases, que correspondem aos requisitos do enunciado. Na primeira, os microsserviços serão adaptados para funcionarem num \textit{cluster} \textit{Kubernetes}, com imagens mais pequenas, a configuração e os segredos fornecidos pelo \textit{cluster}, verificações do estado de cada componente e uma lógica sem estado, com os dados em volumes persistentes. Na segunda, todo o sistema será empacotado num Helm Chart parametrizável, que se instalará num \textit{cluster} local \textit{Minikube} com um único comando. Na terceira, será acrescentado um novo microsserviço com inteligência artificial, que vai receber instruções em linguagem natural, traduzi-las em alterações ao \textit{cluster} com um modelo de linguagem gratuito executado localmente, validá-las com regras de segurança e de recursos e só depois aplicá-las através da API do \textit{Kubernetes}. Na quarta, os testes, a construção e a publicação das imagens e a validação do Chart serão automatizados com o \textit{GitHub Actions}. No fim, o sistema será publicado no \textit{Azure Kubernetes Service}. O documento apresenta os conceitos em que o trabalho se apoia, a arquitetura do sistema no \textit{Kubernetes} e a especificação de cada uma das fases.
+
+
+
+\hspace{3cm}\\		%Vertical Space and end of paragraph
+\indent				%Indentation
+ \textbf{Palavras-chave: } Cloud-native, Kubernetes, Helm, CI/CD, Inteligência artificial.

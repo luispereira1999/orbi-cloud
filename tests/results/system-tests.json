@@ -1,0 +1,748 @@
+{
+   "collection": "Orbi - Testes de sistema",
+   "date": "2026-11-19T19:02:01.535Z",
+   "requests": {
+      "total": 37,
+      "failed": 0
+   },
+   "assertions": {
+      "total": 100,
+      "failed": 0
+   },
+   "durationMs": 4032,
+   "executions": [
+      {
+         "request": "Gateway online",
+         "method": "GET",
+         "url": "/api",
+         "status": 200,
+         "responseTime": 352,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Mensagem: O gateway está online!",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Serviço auth online",
+         "method": "GET",
+         "url": "/api/status/auth",
+         "status": 200,
+         "responseTime": 31,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200 sem token",
+               "passed": true
+            },
+            {
+               "name": "O serviço está ligado à base de dados",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Serviço fleet online",
+         "method": "GET",
+         "url": "/api/status/fleet",
+         "status": 200,
+         "responseTime": 20,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200 sem token",
+               "passed": true
+            },
+            {
+               "name": "O serviço está ligado à base de dados",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Iniciar sessão como administrador",
+         "method": "POST",
+         "url": "/api/auth/login",
+         "status": 200,
+         "responseTime": 88,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Perfil admin",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Registar o cliente",
+         "method": "POST",
+         "url": "/api/auth/signup",
+         "status": 201,
+         "responseTime": 79,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 201",
+               "passed": true
+            },
+            {
+               "name": "Fica com o perfil de cliente",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Registar o futuro gestor",
+         "method": "POST",
+         "url": "/api/auth/signup",
+         "status": 201,
+         "responseTime": 74,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 201",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "O cliente não pode gerir bicicletas",
+         "method": "POST",
+         "url": "/api/vehicles",
+         "status": 403,
+         "responseTime": 93,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 403",
+               "passed": true
+            },
+            {
+               "name": "Mensagem: Não tem permissão para esta operação.",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Tornar a conta gestor (administrador)",
+         "method": "PATCH",
+         "url": "/api/users/644cf193-8f44-49fb-b128-c551dafa3acd/role",
+         "status": 200,
+         "responseTime": 20,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Perfil passou a manager",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Iniciar sessão como gestor",
+         "method": "POST",
+         "url": "/api/auth/login",
+         "status": 200,
+         "responseTime": 70,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Perfil manager no token novo",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "O gestor encontra o cliente pelo email",
+         "method": "GET",
+         "url": "/api/users",
+         "status": 200,
+         "responseTime": 13,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Encontra o cliente",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Procurar a zona de testes (administrador)",
+         "method": "GET",
+         "url": "/api/zones",
+         "status": 200,
+         "responseTime": 15,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Criar a zona de testes (administrador)",
+         "method": "POST",
+         "url": "/api/zones",
+         "status": 201,
+         "responseTime": 23,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 201",
+               "passed": true
+            },
+            {
+               "name": "Região Açores",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Adicionar a bicicleta (gestor)",
+         "method": "POST",
+         "url": "/api/vehicles",
+         "status": 201,
+         "responseTime": 19,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 201",
+               "passed": true
+            },
+            {
+               "name": "Disponível e sem telemetria",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Telemetria com o token do gestor",
+         "method": "POST",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/telemetry",
+         "status": 403,
+         "responseTime": 10,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 403",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Telemetria da bicicleta (token da bicicleta)",
+         "method": "POST",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/telemetry",
+         "status": 200,
+         "responseTime": 17,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200 com o token da própria bicicleta",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Token da bicicleta fora da telemetria",
+         "method": "GET",
+         "url": "/api/zones",
+         "status": 403,
+         "responseTime": 5,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 403 no gateway",
+               "passed": true
+            },
+            {
+               "name": "Mensagem: Não tem permissão para esta operação.",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "O cliente vê a bicicleta no mapa",
+         "method": "GET",
+         "url": "/api/vehicles/available",
+         "status": 200,
+         "responseTime": 15,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "A bicicleta aparece no mapa",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "O gestor vê a bicicleta sem sinalização",
+         "method": "GET",
+         "url": "/api/vehicles",
+         "status": 200,
+         "responseTime": 13,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Bateria 80% e sem sinalização",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Telemetria com pouca bateria",
+         "method": "POST",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/telemetry",
+         "status": 200,
+         "responseTime": 14,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200 com o token da própria bicicleta",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "A bicicleta com pouca bateria sai do mapa",
+         "method": "GET",
+         "url": "/api/vehicles/available",
+         "status": 200,
+         "responseTime": 11,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "A bicicleta não aparece no mapa",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "O gestor vê a bicicleta sinalizada",
+         "method": "GET",
+         "url": "/api/vehicles",
+         "status": 200,
+         "responseTime": 13,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Sinalizada por pouca bateria",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "O cliente não pode abrir intervenções",
+         "method": "POST",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/interventions",
+         "status": 403,
+         "responseTime": 10,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 403",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Abrir uma intervenção de carregamento (gestor)",
+         "method": "POST",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/interventions",
+         "status": 201,
+         "responseTime": 23,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 201",
+               "passed": true
+            },
+            {
+               "name": "Aberta, do tipo carregamento, pelo gestor",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "A bicicleta fica fora de serviço",
+         "method": "GET",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750",
+         "status": 200,
+         "responseTime": 11,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Fora de serviço",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Não se retira uma bicicleta com uma intervenção aberta",
+         "method": "DELETE",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750",
+         "status": 409,
+         "responseTime": 11,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 409",
+               "passed": true
+            },
+            {
+               "name": "Mensagem: Esta bicicleta tem uma intervenção aberta. Fecha a intervenção antes de a retirar.",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Telemetria depois de carregar",
+         "method": "POST",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/telemetry",
+         "status": 200,
+         "responseTime": 13,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200 com o token da própria bicicleta",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Fora de serviço não aparece no mapa, mesmo carregada",
+         "method": "GET",
+         "url": "/api/vehicles/available",
+         "status": 200,
+         "responseTime": 12,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "A bicicleta não aparece no mapa",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Fechar a intervenção (gestor)",
+         "method": "POST",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/interventions/e1e1f9d7-da05-4ebc-82f0-b446596c6fb0/close",
+         "status": 200,
+         "responseTime": 19,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Fica com a data de fecho",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Fechar a mesma intervenção outra vez",
+         "method": "POST",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/interventions/e1e1f9d7-da05-4ebc-82f0-b446596c6fb0/close",
+         "status": 409,
+         "responseTime": 10,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 409",
+               "passed": true
+            },
+            {
+               "name": "Mensagem: Esta intervenção já está fechada.",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Ver o histórico de intervenções (gestor)",
+         "method": "GET",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750/interventions",
+         "status": 200,
+         "responseTime": 13,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Tem a intervenção fechada",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "A bicicleta volta ao mapa",
+         "method": "GET",
+         "url": "/api/vehicles/available",
+         "status": 200,
+         "responseTime": 10,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "A bicicleta aparece no mapa",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "A bicicleta está disponível e sem sinalização",
+         "method": "GET",
+         "url": "/api/vehicles",
+         "status": 200,
+         "responseTime": 10,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            },
+            {
+               "name": "Disponível, 100% e sem sinalização",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Retirar a bicicleta (gestor)",
+         "method": "DELETE",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750",
+         "status": 200,
+         "responseTime": 17,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "A bicicleta retirada já não existe",
+         "method": "GET",
+         "url": "/api/vehicles/2ef6af2e-e8da-4d7e-8d6a-807495fb5750",
+         "status": 404,
+         "responseTime": 8,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 404",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "O cliente remove a conta",
+         "method": "DELETE",
+         "url": "/api/users/me",
+         "status": 200,
+         "responseTime": 14,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "O token do cliente removido deixa de valer",
+         "method": "GET",
+         "url": "/api/users/me",
+         "status": 401,
+         "responseTime": 9,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 401",
+               "passed": true
+            },
+            {
+               "name": "Mensagem: A sessão já não é válida.",
+               "passed": true
+            }
+         ]
+      },
+      {
+         "request": "Remover o gestor (administrador)",
+         "method": "DELETE",
+         "url": "/api/users/644cf193-8f44-49fb-b128-c551dafa3acd",
+         "status": 200,
+         "responseTime": 16,
+         "assertions": [
+            {
+               "name": "Formato da resposta { status, success, message }",
+               "passed": true
+            },
+            {
+               "name": "Status 200",
+               "passed": true
+            }
+         ]
+      }
+   ]
+}

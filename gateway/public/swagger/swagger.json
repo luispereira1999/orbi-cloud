@@ -1,0 +1,2643 @@
+{
+   "openapi": "3.0.3",
+   "info": {
+      "title": "Orbi",
+      "version": "1.0.0",
+      "description": "API de todo o sistema Orbi, através do API Gateway. As rotas protegidas exigem o token devolvido pelo login ou pelo registo.\n\nAntes de encaminhar um pedido protegido, o gateway valida o token e confirma na Autenticação que a conta existe, não foi removida e tem o mesmo perfil do token. Se o perfil tiver mudado, responde 401 «A sessão já não é válida.» e é preciso iniciar sessão de novo. Se a Autenticação ou o microsserviço da rota não responderem, o gateway responde 503 ou 504."
+   },
+   "servers": [
+      {
+         "url": "http://localhost:3000",
+         "description": "API Gateway"
+      }
+   ],
+   "tags": [
+      {
+         "name": "Gateway"
+      },
+      {
+         "name": "Autenticação",
+         "description": "Microsserviço de Autenticação e Utilizadores"
+      },
+      {
+         "name": "Frota",
+         "description": "Microsserviço de Frota"
+      }
+   ],
+   "components": {
+      "securitySchemes": {
+         "bearerAuth": {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT"
+         }
+      },
+      "schemas": {
+         "User": {
+            "type": "object",
+            "properties": {
+               "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "example": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c"
+               },
+               "name": {
+                  "type": "string",
+                  "example": "Ana Martins"
+               },
+               "email": {
+                  "type": "string",
+                  "format": "email",
+                  "example": "ana.martins@exemplo.pt"
+               },
+               "role": {
+                  "type": "string",
+                  "enum": [
+                     "customer",
+                     "manager",
+                     "admin"
+                  ],
+                  "example": "customer"
+               },
+               "isDeleted": {
+                  "type": "boolean",
+                  "example": false
+               },
+               "createdAt": {
+                  "type": "string",
+                  "example": "2026-10-13 10:00:00"
+               },
+               "updatedAt": {
+                  "type": "string",
+                  "example": "2026-10-13 10:00:00"
+               }
+            }
+         },
+         "FailureResponse": {
+            "type": "object",
+            "properties": {
+               "status": {
+                  "type": "integer",
+                  "example": 400
+               },
+               "success": {
+                  "type": "boolean",
+                  "example": false
+               },
+               "message": {
+                  "type": "string"
+               }
+            }
+         }
+      },
+      "responses": {
+         "ServiceUnavailable": {
+            "description": "O microsserviço da rota (ou a Autenticação, ao validar o token) está indisponível.",
+            "content": {
+               "application/json": {
+                  "example": {
+                     "status": 503,
+                     "success": false,
+                     "message": "O serviço de Autenticação está indisponível."
+                  }
+               }
+            }
+         },
+         "GatewayTimeout": {
+            "description": "O microsserviço da rota (ou a Autenticação, ao validar o token) não respondeu dentro do tempo limite.",
+            "content": {
+               "application/json": {
+                  "example": {
+                     "status": 504,
+                     "success": false,
+                     "message": "O serviço de Autenticação demorou demasiado tempo a responder."
+                  }
+               }
+            }
+         },
+         "Unauthorized": {
+            "description": "O token não foi enviado, expirou ou é inválido, o utilizador foi removido, ou o perfil do token já não é o atual (verificado pelo gateway).",
+            "content": {
+               "application/json": {
+                  "schema": {
+                     "$ref": "#/components/schemas/FailureResponse"
+                  },
+                  "example": {
+                     "status": 401,
+                     "success": false,
+                     "message": "O token não foi enviado."
+                  }
+               }
+            }
+         },
+         "Forbidden": {
+            "description": "O perfil do utilizador não pode usar esta rota.",
+            "content": {
+               "application/json": {
+                  "schema": {
+                     "$ref": "#/components/schemas/FailureResponse"
+                  },
+                  "example": {
+                     "status": 403,
+                     "success": false,
+                     "message": "Não tem permissão para esta operação."
+                  }
+               }
+            }
+         },
+         "UserNotFound": {
+            "description": "O utilizador não existe.",
+            "content": {
+               "application/json": {
+                  "schema": {
+                     "$ref": "#/components/schemas/FailureResponse"
+                  },
+                  "example": {
+                     "status": 404,
+                     "success": false,
+                     "message": "O utilizador não existe."
+                  }
+               }
+            }
+         }
+      }
+   },
+   "paths": {
+      "/api": {
+         "get": {
+            "tags": [
+               "Gateway"
+            ],
+            "summary": "Estado do gateway",
+            "description": "Confirma que o gateway está online. O estado de cada microsserviço vê-se em '/api/status/<serviço>'.",
+            "responses": {
+               "200": {
+                  "description": "O gateway está online.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "O gateway está online!",
+                           "data": []
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      },
+      "/api/auth/signup": {
+         "post": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Registar-se",
+            "description": "Cria uma conta de cliente e devolve o token. O perfil enviado no body é ignorado (um registo novo é sempre 'customer').",
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "schema": {
+                        "type": "object",
+                        "required": [
+                           "name",
+                           "email",
+                           "password"
+                        ],
+                        "properties": {
+                           "name": {
+                              "type": "string",
+                              "maxLength": 100
+                           },
+                           "email": {
+                              "type": "string",
+                              "format": "email",
+                              "maxLength": 255
+                           },
+                           "password": {
+                              "type": "string",
+                              "minLength": 6,
+                              "maxLength": 50,
+                              "description": "Com pelo menos uma maiúscula, uma minúscula, um número e um caracter especial."
+                           }
+                        }
+                     },
+                     "example": {
+                        "name": "Ana Martins",
+                        "email": "ana.martins@exemplo.pt",
+                        "password": "Segredo1!"
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "201": {
+                  "description": "Utilizador registado.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "type": "object",
+                           "properties": {
+                              "status": {
+                                 "type": "integer",
+                                 "example": 201
+                              },
+                              "success": {
+                                 "type": "boolean",
+                                 "example": true
+                              },
+                              "message": {
+                                 "type": "string",
+                                 "example": "Utilizador registado com sucesso!"
+                              },
+                              "data": {
+                                 "type": "array",
+                                 "items": {
+                                    "$ref": "#/components/schemas/User"
+                                 }
+                              },
+                              "token": {
+                                 "type": "string",
+                                 "example": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+                              }
+                           }
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "Campos em falta ou inválidos (as mensagens vêm separadas por ' | ').",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O nome não foi preenchido. | O email não é válido."
+                        }
+                     }
+                  }
+               },
+               "409": {
+                  "description": "Já existe um utilizador com este email (mesmo que tenha sido removido).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Este email já está registado."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/auth/login": {
+         "post": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Iniciar sessão",
+            "description": "Valida o email e a palavra-passe e devolve o utilizador e o token (válido durante 7 dias). Os utilizadores removidos não entram.",
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "schema": {
+                        "type": "object",
+                        "required": [
+                           "email",
+                           "password"
+                        ],
+                        "properties": {
+                           "email": {
+                              "type": "string",
+                              "format": "email"
+                           },
+                           "password": {
+                              "type": "string"
+                           }
+                        }
+                     },
+                     "example": {
+                        "email": "ana.martins@exemplo.pt",
+                        "password": "Segredo1!"
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "200": {
+                  "description": "Sessão iniciada.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "type": "object",
+                           "properties": {
+                              "status": {
+                                 "type": "integer",
+                                 "example": 200
+                              },
+                              "success": {
+                                 "type": "boolean",
+                                 "example": true
+                              },
+                              "message": {
+                                 "type": "string",
+                                 "example": "Sessão iniciada com sucesso!"
+                              },
+                              "data": {
+                                 "type": "array",
+                                 "items": {
+                                    "$ref": "#/components/schemas/User"
+                                 }
+                              },
+                              "token": {
+                                 "type": "string",
+                                 "example": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+                              }
+                           }
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "Campos em falta.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O email não foi preenchido."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "description": "Email inexistente, utilizador removido ou palavra-passe errada (a mesma mensagem nos três casos).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 401,
+                           "success": false,
+                           "message": "Email ou palavra-passe incorretos."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/auth/logout": {
+         "post": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Terminar sessão",
+            "description": "Confirma o fim da sessão. O servidor não guarda os tokens, por isso é a aplicação que apaga o seu (o token continua válido até expirar).",
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Sessão terminada.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Sessão terminada com sucesso!",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/status/auth": {
+         "get": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Estado do serviço",
+            "description": "Confirma que o serviço está online e ligado à base de dados. No serviço, a rota é 'GET /api'; o gateway troca o caminho.",
+            "responses": {
+               "200": {
+                  "description": "O serviço está online e ligado à base de dados.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "A API está online e ligada à base de dados!",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "description": "O serviço não consegue ligar-se à base de dados, ou está desligado.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 503,
+                           "success": false,
+                           "message": "A API está online, mas não consegue ligar-se à base de dados."
+                        }
+                     }
+                  }
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/users": {
+         "get": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Listar utilizadores (administrador e gestor)",
+            "description": "Devolve os utilizadores, incluindo os removidos ('isDeleted'), ordenados pelo nome. Usa-se com 'email' ou com 'ids', não com os dois. Com 'email' (ou sem filtro), o administrador encontra todos e o gestor só os clientes. Com 'ids', devolve utilizadores de qualquer perfil (ex. os gestores que registaram as intervenções).",
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "parameters": [
+               {
+                  "in": "query",
+                  "name": "email",
+                  "schema": {
+                     "type": "string",
+                     "maxLength": 255
+                  },
+                  "description": "Parte do email (sem distinguir maiúsculas). Vazio devolve todos.",
+                  "example": "ana"
+               },
+               {
+                  "in": "query",
+                  "name": "ids",
+                  "schema": {
+                     "type": "string"
+                  },
+                  "description": "Até 100 IDs (UUID), separados por vírgulas. Os que não existem são ignorados. Para mais de 100, fazer vários pedidos (ex. 250 IDs = 3 pedidos, de 100, 100 e 50).",
+                  "example": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c,7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Utilizadores obtidos (a lista pode vir vazia).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "type": "object",
+                           "properties": {
+                              "status": {
+                                 "type": "integer",
+                                 "example": 200
+                              },
+                              "success": {
+                                 "type": "boolean",
+                                 "example": true
+                              },
+                              "message": {
+                                 "type": "string",
+                                 "example": "Utilizadores obtidos com sucesso!"
+                              },
+                              "data": {
+                                 "type": "array",
+                                 "items": {
+                                    "$ref": "#/components/schemas/User"
+                                 }
+                              }
+                           }
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "Os dois filtros ao mesmo tempo, ou ids em falta, a mais ou inválidos.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "Os ids não são válidos."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/users/me": {
+         "get": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Ver os próprios dados",
+            "description": "Devolve o utilizador do token, com o perfil que tem agora (e não o que estava no token).",
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Utilizador obtido.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "type": "object",
+                           "properties": {
+                              "status": {
+                                 "type": "integer",
+                                 "example": 200
+                              },
+                              "success": {
+                                 "type": "boolean",
+                                 "example": true
+                              },
+                              "message": {
+                                 "type": "string",
+                                 "example": "Utilizador obtido com sucesso!"
+                              },
+                              "data": {
+                                 "type": "array",
+                                 "items": {
+                                    "$ref": "#/components/schemas/User"
+                                 }
+                              }
+                           }
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         },
+         "patch": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Alterar os próprios dados",
+            "description": "Altera o nome e o email (os dois são obrigatórios). O email fica em minúsculas e sem espaços. Os outros campos do body são ignorados. O token continua válido, porque não tem o nome nem o email.",
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "schema": {
+                        "type": "object",
+                        "required": [
+                           "name",
+                           "email"
+                        ],
+                        "properties": {
+                           "name": {
+                              "type": "string",
+                              "maxLength": 100
+                           },
+                           "email": {
+                              "type": "string",
+                              "format": "email",
+                              "maxLength": 255
+                           }
+                        }
+                     },
+                     "example": {
+                        "name": "Ana Martins",
+                        "email": "ana.martins@exemplo.pt"
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "200": {
+                  "description": "Dados alterados.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "type": "object",
+                           "properties": {
+                              "status": {
+                                 "type": "integer",
+                                 "example": 200
+                              },
+                              "success": {
+                                 "type": "boolean",
+                                 "example": true
+                              },
+                              "message": {
+                                 "type": "string",
+                                 "example": "Dados alterados com sucesso!"
+                              },
+                              "data": {
+                                 "type": "array",
+                                 "items": {
+                                    "$ref": "#/components/schemas/User"
+                                 }
+                              }
+                           }
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "Campos em falta ou inválidos (as mensagens vêm separadas por ' | ').",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O nome não foi preenchido. | O email não é válido."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "409": {
+                  "description": "O email já é de outro utilizador (mesmo que tenha sido removido).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Este email já está registado."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         },
+         "delete": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Remover a própria conta (cliente)",
+            "description": "Soft delete. O cliente perde logo o acesso e o email continua ocupado. As contas de gestores e administradores são removidas pelo administrador.",
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Conta removida.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Conta removida com sucesso!",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/users/me/password": {
+         "put": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Alterar a própria palavra-passe",
+            "description": "Exige a palavra-passe atual. O token continua válido (o servidor não guarda os tokens).",
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "schema": {
+                        "type": "object",
+                        "required": [
+                           "currentPassword",
+                           "newPassword"
+                        ],
+                        "properties": {
+                           "currentPassword": {
+                              "type": "string"
+                           },
+                           "newPassword": {
+                              "type": "string",
+                              "minLength": 6,
+                              "maxLength": 50,
+                              "description": "Com pelo menos uma maiúscula, uma minúscula, um número e um caracter especial."
+                           }
+                        }
+                     },
+                     "example": {
+                        "currentPassword": "Segredo1!",
+                        "newPassword": "Segredo2!"
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "200": {
+                  "description": "Palavra-passe alterada.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Palavra-passe alterada com sucesso!",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "Campos em falta ou inválidos, ou a palavra-passe atual está errada.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "A palavra-passe atual está errada."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/users/{userId}/role": {
+         "patch": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Mudar o perfil de um utilizador (administrador)",
+            "description": "O administrador pode mudar o próprio perfil. Recusa se for o último administrador a deixar de o ser. O utilizador tem de iniciar sessão de novo para o token ter o perfil novo.",
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "userId",
+                  "required": true,
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "schema": {
+                        "type": "object",
+                        "required": [
+                           "role"
+                        ],
+                        "properties": {
+                           "role": {
+                              "type": "string",
+                              "enum": [
+                                 "customer",
+                                 "manager",
+                                 "admin"
+                              ]
+                           }
+                        }
+                     },
+                     "example": {
+                        "role": "manager"
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "200": {
+                  "description": "Perfil alterado (ou já era esse).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "type": "object",
+                           "properties": {
+                              "status": {
+                                 "type": "integer",
+                                 "example": 200
+                              },
+                              "success": {
+                                 "type": "boolean",
+                                 "example": true
+                              },
+                              "message": {
+                                 "type": "string",
+                                 "example": "Perfil alterado com sucesso!"
+                              },
+                              "data": {
+                                 "type": "array",
+                                 "items": {
+                                    "$ref": "#/components/schemas/User"
+                                 }
+                              }
+                           }
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "O ID não é um UUID, ou o perfil está em falta ou não existe.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O perfil tem de ser um destes: customer, manager, admin."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "$ref": "#/components/responses/UserNotFound"
+               },
+               "409": {
+                  "description": "O utilizador foi removido, ou é o último administrador.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Tem de existir pelo menos um administrador."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/users/{userId}": {
+         "delete": {
+            "tags": [
+               "Autenticação"
+            ],
+            "summary": "Remover um utilizador (administrador)",
+            "description": "Soft delete. O utilizador perde logo o acesso e o email continua ocupado. O administrador pode remover-se a si próprio. Recusa se for o último administrador.",
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "userId",
+                  "required": true,
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Utilizador removido.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Utilizador removido com sucesso!",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "O ID não é um UUID.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O ID do utilizador não é válido."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "$ref": "#/components/responses/UserNotFound"
+               },
+               "409": {
+                  "description": "O utilizador já foi removido, ou é o último administrador.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Tem de existir pelo menos um administrador."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/status/fleet": {
+         "get": {
+            "tags": [
+               "Frota"
+            ],
+            "summary": "Estado do serviço",
+            "description": "Confirma que o serviço está online e ligado à base de dados. No serviço, a rota é 'GET /api'; o gateway troca o caminho.",
+            "responses": {
+               "200": {
+                  "description": "O serviço está online e ligado à base de dados.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "A API está online e ligada à base de dados!",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "description": "O serviço não consegue ligar-se à base de dados, ou está desligado.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 503,
+                           "success": false,
+                           "message": "A API está online, mas não consegue ligar-se à base de dados."
+                        }
+                     }
+                  }
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/vehicles": {
+         "get": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Listar as bicicletas",
+            "description": "Devolve todas as bicicletas do inventário (sem as retiradas), ordenadas pelo código. Cada uma traz os motivos da sinalização para intervenção em 'flagReasons' ('low_battery' abaixo de 20%, 'outside_zone' fora de todas as zonas); vazio se não estiver sinalizada. Só o perfil manager pode usar esta rota.",
+            "responses": {
+               "200": {
+                  "description": "Lista de bicicletas.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Bicicletas obtidas com sucesso!",
+                           "data": [
+                              {
+                                 "id": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+                                 "code": "ORB-0001",
+                                 "status": "available",
+                                 "battery": 12,
+                                 "latitude": 32.6505,
+                                 "longitude": -16.9088,
+                                 "createdAt": "2026-10-18 10:00:00",
+                                 "updatedAt": "2026-10-18 10:00:00",
+                                 "flagReasons": [
+                                    "low_battery"
+                                 ]
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         },
+         "post": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Adicionar uma bicicleta",
+            "description": "Adiciona uma bicicleta ao inventário só com o código (a bateria e a localização chegam pela telemetria). O código é guardado sem espaços e em maiúsculas. Só o perfil manager pode usar esta rota.",
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "example": {
+                        "code": "ORB-0427"
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "201": {
+                  "description": "Bicicleta adicionada (fica disponível, sem bateria nem localização).",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 201,
+                           "success": true,
+                           "message": "Bicicleta adicionada com sucesso!",
+                           "data": [
+                              {
+                                 "id": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+                                 "code": "ORB-0427",
+                                 "status": "available",
+                                 "battery": null,
+                                 "latitude": null,
+                                 "longitude": null,
+                                 "createdAt": "2026-10-23 18:00:00",
+                                 "updatedAt": "2026-10-23 18:00:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "Código em falta ou com o formato errado.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O código deve ter o formato ORB-0000 (ex: ORB-0427)."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "409": {
+                  "description": "Já existe uma bicicleta com este código (incluindo as retiradas).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Já existe uma bicicleta com este código."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/vehicles/available": {
+         "get": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Bicicletas disponíveis perto do cliente",
+            "description": "Devolve as bicicletas que aparecem no mapa do cliente (disponíveis, com 20% de bateria ou mais e dentro de uma zona de operação) a menos de 'radius' metros da localização, da mais perto para a mais longe, com a distância em metros. Só o perfil customer pode usar esta rota.",
+            "parameters": [
+               {
+                  "in": "query",
+                  "name": "lat",
+                  "required": true,
+                  "description": "Latitude do cliente (-90 a 90).",
+                  "schema": {
+                     "type": "number",
+                     "example": 32.649
+                  }
+               },
+               {
+                  "in": "query",
+                  "name": "lng",
+                  "required": true,
+                  "description": "Longitude do cliente (-180 a 180).",
+                  "schema": {
+                     "type": "number",
+                     "example": -16.908
+                  }
+               },
+               {
+                  "in": "query",
+                  "name": "radius",
+                  "required": true,
+                  "description": "Raio da pesquisa, em metros (até 10000).",
+                  "schema": {
+                     "type": "number",
+                     "example": 1000
+                  }
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Lista de bicicletas disponíveis (vazia se não houver nenhuma).",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Bicicletas disponíveis obtidas com sucesso!",
+                           "data": [
+                              {
+                                 "id": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+                                 "code": "ORB-0427",
+                                 "status": "available",
+                                 "battery": 80,
+                                 "latitude": 32.6505,
+                                 "longitude": -16.9088,
+                                 "createdAt": "2026-10-23 18:00:00",
+                                 "updatedAt": "2026-10-23 18:10:00",
+                                 "distance": 184
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "lat, lng ou radius em falta ou fora dos limites.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O raio (radius) deve ser um número de metros maior do que 0 e até 10000."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/vehicles/{vehicleId}": {
+         "get": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Ver uma bicicleta",
+            "description": "Devolve uma bicicleta do inventário (sem as retiradas). Usada pela aplicação depois de ler o código QR, que tem o ID da bicicleta. Só os perfis customer e manager podem usar esta rota.",
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "vehicleId",
+                  "required": true,
+                  "description": "ID (UUID) da bicicleta.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "A bicicleta.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Bicicleta obtida com sucesso!",
+                           "data": [
+                              {
+                                 "id": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+                                 "code": "ORB-0427",
+                                 "status": "available",
+                                 "battery": 80,
+                                 "latitude": 32.6505,
+                                 "longitude": -16.9088,
+                                 "createdAt": "2026-10-23 18:00:00",
+                                 "updatedAt": "2026-10-23 18:00:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "O ID não é um UUID.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O ID da bicicleta não é válido."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "description": "A bicicleta não existe (ou foi retirada).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 404,
+                           "success": false,
+                           "message": "A bicicleta não existe."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         },
+         "patch": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Alterar o código de uma bicicleta",
+            "description": "Altera o código de uma bicicleta do inventário. O código é guardado sem espaços e em maiúsculas. Só o perfil manager pode usar esta rota.",
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "vehicleId",
+                  "required": true,
+                  "description": "ID (UUID) da bicicleta.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "example": {
+                        "code": "ORB-0428"
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "200": {
+                  "description": "Bicicleta alterada.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Bicicleta alterada com sucesso!",
+                           "data": [
+                              {
+                                 "id": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+                                 "code": "ORB-0428",
+                                 "status": "available",
+                                 "battery": 80,
+                                 "latitude": 32.6505,
+                                 "longitude": -16.9088,
+                                 "createdAt": "2026-10-23 18:00:00",
+                                 "updatedAt": "2026-10-23 18:30:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "O ID não é um UUID, ou o código está em falta ou tem o formato errado.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O código deve ter o formato ORB-0000 (ex: ORB-0427)."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "description": "A bicicleta não existe (ou foi retirada).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 404,
+                           "success": false,
+                           "message": "A bicicleta não existe."
+                        }
+                     }
+                  }
+               },
+               "409": {
+                  "description": "O código novo já é de outra bicicleta (incluindo as retiradas).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Já existe uma bicicleta com este código."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         },
+         "delete": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Retirar uma bicicleta do inventário",
+            "description": "Retira uma bicicleta do inventário (soft delete, para manter o histórico). Recusa se tiver uma intervenção aberta. O código continua ocupado. Só o perfil manager pode usar esta rota.",
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "vehicleId",
+                  "required": true,
+                  "description": "ID (UUID) da bicicleta.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Bicicleta retirada.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Bicicleta retirada do inventário com sucesso!",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "O ID não é um UUID.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O ID da bicicleta não é válido."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "description": "A bicicleta não existe (ou já foi retirada).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 404,
+                           "success": false,
+                           "message": "A bicicleta não existe."
+                        }
+                     }
+                  }
+               },
+               "409": {
+                  "description": "A bicicleta tem uma intervenção aberta.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Esta bicicleta tem uma intervenção aberta. Fecha a intervenção antes de a retirar."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/vehicles/{vehicleId}/telemetry": {
+         "post": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Receber a telemetria de uma bicicleta",
+            "description": "Guarda o nível de bateria e a localização enviados pela bicicleta (simulador). Os três campos são obrigatórios e têm de ser números. Só a própria bicicleta pode usar esta rota (token de veículo, com o ID da bicicleta do endereço).",
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "vehicleId",
+                  "required": true,
+                  "description": "ID (UUID) da bicicleta.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "example": {
+                        "battery": 74,
+                        "latitude": 32.6505,
+                        "longitude": -16.9088
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "200": {
+                  "description": "Telemetria guardada.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Telemetria recebida com sucesso!",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "O ID não é um UUID, ou a bateria, a latitude ou a longitude estão em falta ou fora dos limites.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "A bateria deve ser um número inteiro de 0 a 100."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "description": "A bicicleta não existe (ou foi retirada).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 404,
+                           "success": false,
+                           "message": "A bicicleta não existe."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/vehicles/{vehicleId}/interventions": {
+         "get": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Ver as intervenções de uma bicicleta",
+            "description": "Devolve o histórico de intervenções de uma bicicleta, com a aberta primeiro e depois as fechadas, da mais recente para a mais antiga. Uma intervenção aberta tem 'closedAt' vazio. O nome do gestor obtém-se na Autenticação, com 'GET /api/users?ids='. Só o perfil manager pode usar esta rota.",
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "vehicleId",
+                  "required": true,
+                  "description": "ID (UUID) da bicicleta.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Lista de intervenções (vazia se a bicicleta ainda não teve nenhuma).",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Intervenções obtidas com sucesso!",
+                           "data": [
+                              {
+                                 "id": "8e4f1a2b-3c5d-4e6f-9a7b-0c1d2e3f4a5b",
+                                 "vehicleId": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+                                 "type": "charging",
+                                 "note": "Bateria a 12%",
+                                 "managerId": "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                                 "createdAt": "2026-10-24 10:00:00",
+                                 "closedAt": null,
+                                 "updatedAt": "2026-10-24 10:00:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "O ID não é um UUID.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O ID da bicicleta não é válido."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "description": "A bicicleta não existe (ou foi retirada).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 404,
+                           "success": false,
+                           "message": "A bicicleta não existe."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         },
+         "post": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Abrir uma intervenção",
+            "description": "Abre uma intervenção de manutenção (carregamento, reparação ou reposicionamento) numa bicicleta. A bicicleta fica fora de serviço até a intervenção ser fechada. Só se abre numa bicicleta disponível. O gestor que a abre fica registado. Só o perfil manager pode usar esta rota.",
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "vehicleId",
+                  "required": true,
+                  "description": "ID (UUID) da bicicleta.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "example": {
+                        "type": "charging",
+                        "note": "Bateria a 12%, levar para o armazém"
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "201": {
+                  "description": "Intervenção aberta (a bicicleta passou a fora de serviço).",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 201,
+                           "success": true,
+                           "message": "Intervenção aberta com sucesso!",
+                           "data": [
+                              {
+                                 "id": "8e4f1a2b-3c5d-4e6f-9a7b-0c1d2e3f4a5b",
+                                 "vehicleId": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+                                 "type": "charging",
+                                 "note": "Bateria a 12%, levar para o armazém",
+                                 "managerId": "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                                 "createdAt": "2026-10-24 10:00:00",
+                                 "closedAt": null,
+                                 "updatedAt": "2026-10-24 10:00:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "ID inválido, tipo em falta ou que não existe, ou nota inválida.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O tipo tem de ser um destes: charging, repair, repositioning."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "description": "A bicicleta não existe (ou foi retirada).",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 404,
+                           "success": false,
+                           "message": "A bicicleta não existe."
+                        }
+                     }
+                  }
+               },
+               "409": {
+                  "description": "A bicicleta já tem uma intervenção aberta.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Esta bicicleta já tem uma intervenção aberta."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/vehicles/{vehicleId}/interventions/{interventionId}/close": {
+         "post": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Fechar uma intervenção",
+            "description": "Fecha uma intervenção aberta e a bicicleta volta a ficar disponível (mesmo abaixo de 20% de bateria ou fora de uma zona; nesse caso continua sinalizada). Qualquer gestor pode fechar; não se guarda quem fechou. Só o perfil manager pode usar esta rota.",
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "vehicleId",
+                  "required": true,
+                  "description": "ID (UUID) da bicicleta.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               },
+               {
+                  "in": "path",
+                  "name": "interventionId",
+                  "required": true,
+                  "description": "ID (UUID) da intervenção.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "responses": {
+               "200": {
+                  "description": "Intervenção fechada, com a data de fecho.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Intervenção fechada com sucesso!",
+                           "data": [
+                              {
+                                 "id": "8e4f1a2b-3c5d-4e6f-9a7b-0c1d2e3f4a5b",
+                                 "vehicleId": "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c",
+                                 "type": "charging",
+                                 "note": "Bateria a 12%",
+                                 "managerId": "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                                 "createdAt": "2026-10-24 10:00:00",
+                                 "closedAt": "2026-10-24 11:30:00",
+                                 "updatedAt": "2026-10-24 11:30:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "Um dos IDs não é um UUID.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O ID da intervenção não é válido."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "description": "A intervenção não existe, ou não é desta bicicleta.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 404,
+                           "success": false,
+                           "message": "A intervenção não existe."
+                        }
+                     }
+                  }
+               },
+               "409": {
+                  "description": "A intervenção já está fechada.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Esta intervenção já está fechada."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/zones": {
+         "get": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Listar as zonas de operação",
+            "description": "Devolve todas as zonas, com a região e o contorno, da criada primeiro para a mais recente. Os perfis customer, manager e admin podem usar esta rota.",
+            "responses": {
+               "200": {
+                  "description": "Lista de zonas.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Zonas obtidas com sucesso!",
+                           "data": [
+                              {
+                                 "id": "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                                 "name": "Funchal Centro",
+                                 "region": "Madeira",
+                                 "boundary": [
+                                    {
+                                       "latitude": 32.652,
+                                       "longitude": -16.915
+                                    },
+                                    {
+                                       "latitude": 32.652,
+                                       "longitude": -16.9
+                                    },
+                                    {
+                                       "latitude": 32.645,
+                                       "longitude": -16.9
+                                    },
+                                    {
+                                       "latitude": 32.645,
+                                       "longitude": -16.915
+                                    }
+                                 ],
+                                 "createdAt": "2026-10-23 18:00:00",
+                                 "updatedAt": "2026-10-23 18:00:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         },
+         "post": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Criar uma zona de operação",
+            "description": "Cria uma zona com o nome (único), a região (Madeira ou Açores, define o IVA) e o contorno (pelo menos 3 pontos). Só o perfil admin pode usar esta rota.",
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "example": {
+                        "name": "Funchal Centro",
+                        "region": "Madeira",
+                        "boundary": [
+                           {
+                              "latitude": 32.652,
+                              "longitude": -16.915
+                           },
+                           {
+                              "latitude": 32.652,
+                              "longitude": -16.9
+                           },
+                           {
+                              "latitude": 32.645,
+                              "longitude": -16.9
+                           },
+                           {
+                              "latitude": 32.645,
+                              "longitude": -16.915
+                           }
+                        ]
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "201": {
+                  "description": "Zona criada.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 201,
+                           "success": true,
+                           "message": "Zona criada com sucesso!",
+                           "data": [
+                              {
+                                 "id": "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                                 "name": "Funchal Centro",
+                                 "region": "Madeira",
+                                 "boundary": [
+                                    {
+                                       "latitude": 32.652,
+                                       "longitude": -16.915
+                                    },
+                                    {
+                                       "latitude": 32.652,
+                                       "longitude": -16.9
+                                    },
+                                    {
+                                       "latitude": 32.645,
+                                       "longitude": -16.9
+                                    }
+                                 ],
+                                 "createdAt": "2026-10-23 18:00:00",
+                                 "updatedAt": "2026-10-23 18:00:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "Nome, região ou contorno em falta ou inválidos, ou região que não existe.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "O contorno deve ter pelo menos 3 pontos."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "409": {
+                  "description": "Já existe uma zona com este nome.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Já existe uma zona com este nome."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      },
+      "/api/zones/{zoneId}": {
+         "put": {
+            "tags": [
+               "Frota"
+            ],
+            "security": [
+               {
+                  "bearerAuth": []
+               }
+            ],
+            "summary": "Alterar uma zona de operação",
+            "description": "Substitui o nome, a região e o contorno de uma zona (os três obrigatórios). Não se removem zonas. Só o perfil admin pode usar esta rota.",
+            "parameters": [
+               {
+                  "in": "path",
+                  "name": "zoneId",
+                  "required": true,
+                  "description": "ID (UUID) da zona.",
+                  "schema": {
+                     "type": "string",
+                     "format": "uuid"
+                  }
+               }
+            ],
+            "requestBody": {
+               "required": true,
+               "content": {
+                  "application/json": {
+                     "example": {
+                        "name": "Funchal Centro e Lido",
+                        "region": "Madeira",
+                        "boundary": [
+                           {
+                              "latitude": 32.652,
+                              "longitude": -16.93
+                           },
+                           {
+                              "latitude": 32.652,
+                              "longitude": -16.9
+                           },
+                           {
+                              "latitude": 32.64,
+                              "longitude": -16.9
+                           },
+                           {
+                              "latitude": 32.64,
+                              "longitude": -16.93
+                           }
+                        ]
+                     }
+                  }
+               }
+            },
+            "responses": {
+               "200": {
+                  "description": "Zona alterada.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "Zona alterada com sucesso!",
+                           "data": [
+                              {
+                                 "id": "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                                 "name": "Funchal Centro e Lido",
+                                 "region": "Madeira",
+                                 "boundary": [
+                                    {
+                                       "latitude": 32.652,
+                                       "longitude": -16.93
+                                    },
+                                    {
+                                       "latitude": 32.652,
+                                       "longitude": -16.9
+                                    },
+                                    {
+                                       "latitude": 32.64,
+                                       "longitude": -16.9
+                                    }
+                                 ],
+                                 "createdAt": "2026-10-23 18:00:00",
+                                 "updatedAt": "2026-10-23 18:30:00"
+                              }
+                           ]
+                        }
+                     }
+                  }
+               },
+               "400": {
+                  "description": "ID inválido, ou nome, região ou contorno em falta ou inválidos, ou região que não existe.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 400,
+                           "success": false,
+                           "message": "A região não existe."
+                        }
+                     }
+                  }
+               },
+               "401": {
+                  "$ref": "#/components/responses/Unauthorized"
+               },
+               "403": {
+                  "$ref": "#/components/responses/Forbidden"
+               },
+               "404": {
+                  "description": "A zona não existe.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 404,
+                           "success": false,
+                           "message": "A zona não existe."
+                        }
+                     }
+                  }
+               },
+               "409": {
+                  "description": "Já existe outra zona com este nome.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 409,
+                           "success": false,
+                           "message": "Já existe uma zona com este nome."
+                        }
+                     }
+                  }
+               },
+               "500": {
+                  "description": "Erro inesperado no servidor.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 500,
+                           "success": false,
+                           "message": "Ocorreu um erro no servidor."
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "$ref": "#/components/responses/ServiceUnavailable"
+               },
+               "504": {
+                  "$ref": "#/components/responses/GatewayTimeout"
+               }
+            }
+         }
+      }
+   }
+}

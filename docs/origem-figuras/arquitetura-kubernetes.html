@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<!--
+   Figura "Arquitetura da Orbi no Kubernetes" do relatório de Cloud (capítulo 3).
+   Gera-se com o Edge, no PowerShell, a partir da raiz do projeto (os caminhos têm de ser completos,
+   senão o Edge lê o ficheiro como um endereço da Internet):
+      & "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless --no-pdf-header-footer --print-to-pdf="$PWD\docs\latex\figures\arquitetura-kubernetes.pdf" "file:///$("$PWD\docs\origem-figuras\arquitetura-kubernetes.html" -replace '\\','/')"
+-->
+<title>Arquitetura da Orbi no Kubernetes</title>
+<style>
+   * { margin: 0; padding: 0; box-sizing: border-box; }
+   body { width: 180mm; padding: 2mm; font-family: Arial, Helvetica, sans-serif; color: #111; }
+   svg { width: 100%; height: auto; display: block; }
+   .frame { fill: none; stroke: #555; stroke-width: 1.2; }
+   .ns { fill: #fafafa; stroke: #888; stroke-width: 1; stroke-dasharray: 5 3; }
+   .box { fill: #fff; stroke: #333; stroke-width: 1.1; }
+   .vol { fill: #e2e2e2; stroke: #333; stroke-width: 1.1; }
+   .ext { fill: #fff; stroke: #333; stroke-width: 1.1; stroke-dasharray: 3 2; }
+   .line { stroke: #333; stroke-width: 1.1; fill: none; }
+   .dash { stroke: #333; stroke-width: 1.1; fill: none; stroke-dasharray: 4 3; }
+   .t { font-size: 9.5px; font-weight: bold; text-anchor: middle; }
+   .s { font-size: 8px; fill: #444; text-anchor: middle; }
+   .lbl { font-size: 8.5px; fill: #333; }
+   .lbl-b { font-size: 9px; font-weight: bold; fill: #333; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 800 452" xmlns="http://www.w3.org/2000/svg">
+   <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+         <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+      </marker>
+   </defs>
+
+   <!-- cluster e namespace -->
+   <rect class="frame" x="160" y="10" width="514" height="384" rx="6"/>
+   <text class="lbl-b" x="168" y="25">Cluster Kubernetes (Minikube; no fim, AKS)</text>
+   <rect class="ns" x="172" y="32" width="490" height="290" rx="5"/>
+   <text class="lbl" x="180" y="46">namespace orbi</text>
+
+   <!-- aplicação móvel -->
+   <rect class="box" x="10" y="52" width="125" height="46" rx="4"/>
+   <text class="t" x="72" y="68">Aplicação móvel</text>
+   <text class="s" x="72" y="80">cliente, gestor,</text>
+   <text class="s" x="72" y="90">administrador</text>
+   <line class="line" x1="135" y1="75" x2="261" y2="75" marker-end="url(#a)"/>
+   <text class="lbl" x="142" y="70">HTTP(S)</text>
+
+   <!-- API Gateway -->
+   <rect class="box" x="262" y="50" width="390" height="46" rx="4"/>
+   <text class="t" x="457" y="69">API Gateway</text>
+   <text class="s" x="457" y="83">Deployment com HPA (1 a 3 réplicas) · Service NodePort</text>
+
+   <!-- gateway para os microsserviços -->
+   <line class="line" x1="270" y1="96" x2="219" y2="139" marker-end="url(#a)"/>
+   <line class="line" x1="365" y1="96" x2="365" y2="139" marker-end="url(#a)"/>
+   <line class="line" x1="565" y1="96" x2="565" y2="139" marker-end="url(#a)"/>
+
+   <!-- microsserviços (Deployments) -->
+   <rect class="box" x="182" y="140" width="70" height="46" rx="4"/>
+   <text class="t" x="217" y="160">Orquestrador</text>
+   <text class="s" x="217" y="173">Deployment</text>
+   <rect class="box" x="300" y="140" width="130" height="46" rx="4"/>
+   <text class="t" x="365" y="160">Autenticação</text>
+   <text class="s" x="365" y="173">Deployment</text>
+   <rect class="box" x="500" y="140" width="130" height="46" rx="4"/>
+   <text class="t" x="565" y="160">Frota</text>
+   <text class="s" x="565" y="173">Deployment</text>
+
+   <!-- REST entre microsserviços (a Frota pede a chave pública à Autenticação) -->
+   <line class="line" x1="500" y1="163" x2="431" y2="163" marker-end="url(#a)"/>
+   <text class="s" x="465" y="158">REST</text>
+
+   <!-- ligações às bases de dados e ao modelo -->
+   <line class="line" x1="217" y1="186" x2="217" y2="249" marker-end="url(#a)"/>
+   <line class="line" x1="365" y1="186" x2="365" y2="249" marker-end="url(#a)"/>
+   <line class="line" x1="565" y1="186" x2="565" y2="249" marker-end="url(#a)"/>
+
+   <!-- componentes com volume persistente -->
+   <rect class="vol" x="182" y="250" width="70" height="50" rx="4"/>
+   <text class="t" x="217" y="268">Ollama</text>
+   <text class="s" x="217" y="280">Deployment</text>
+   <text class="s" x="217" y="291">(modelo)</text>
+   <rect class="vol" x="300" y="250" width="130" height="50" rx="4"/>
+   <text class="t" x="365" y="268">MySQL</text>
+   <text class="s" x="365" y="280">StatefulSet</text>
+   <text class="s" x="365" y="291">auth</text>
+   <rect class="vol" x="500" y="250" width="130" height="50" rx="4"/>
+   <text class="t" x="565" y="268">MySQL</text>
+   <text class="s" x="565" y="280">StatefulSet</text>
+   <text class="s" x="565" y="291">fleet</text>
+
+   <!-- Orquestrador e a API do Kubernetes -->
+   <path class="line" d="M182,175 H177 V341" marker-end="url(#a)"/>
+   <rect class="box" x="165" y="342" width="150" height="38" rx="4"/>
+   <text class="t" x="240" y="358">API do Kubernetes</text>
+   <text class="s" x="240" y="371">acesso pela ServiceAccount</text>
+
+   <!-- registo de imagens -->
+   <rect class="ext" x="690" y="20" width="100" height="40" rx="4"/>
+   <text class="t" x="740" y="37">GHCR</text>
+   <text class="s" x="740" y="50">imagens</text>
+   <line class="dash" x1="690" y1="40" x2="675" y2="40" marker-end="url(#a)"/>
+
+   <!-- legenda -->
+   <line class="line" x1="10" y1="417" x2="40" y2="417" marker-end="url(#a)"/>
+   <text class="lbl" x="46" y="420">pedido REST</text>
+   <line class="dash" x1="120" y1="417" x2="150" y2="417" marker-end="url(#a)"/>
+   <text class="lbl" x="156" y="420">imagem</text>
+   <rect class="vol" x="230" y="410" width="18" height="13" rx="2"/>
+   <text class="lbl" x="254" y="420">com volume persistente (PVC)</text>
+   <rect class="ext" x="400" y="410" width="18" height="13" rx="2"/>
+   <text class="lbl" x="424" y="420">fora do cluster</text>
+   <text class="lbl" x="10" y="440">Cada componente tem um Service, um ConfigMap e um Secret. O Orquestrador pode aplicar NetworkPolicies para limitar quem comunica com cada componente.</text>
+</svg>
+<script>
+   // a página tem a altura do conteúdo, para o PDF não ficar com espaço em branco
+   const heightMm = Math.ceil(document.body.scrollHeight * 25.4 / 96) + 1;
+   const style = document.createElement('style');
+   style.textContent = `@page { size: 180mm ${heightMm}mm; margin: 0; }`;
+   document.head.appendChild(style);
+</script>
+</body>
+</html>

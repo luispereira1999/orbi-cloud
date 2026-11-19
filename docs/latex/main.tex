@@ -1,0 +1,67 @@
+% Relatório de Sistemas de Computação na Cloud (mesmo template UPCA do relatório de Arquiteturas).
+% oneside: sem as páginas em branco que o twoside acrescenta para cada capítulo começar numa página ímpar.
+\documentclass[10pt, oneside, a4paper]{report}
+
+% Add used configurations
+\input{configurations/configurations}
+
+\begin{document}
+% Aspas retas ("assim"): o babel em português usa o " como atalho e come o
+% espaço a seguir às aspas de fecho. Assim fica normal.
+\shorthandoff{"}
+
+% #####################  COVER  ###########################
+\pagenumbering{gobble} 								% Disable Page Numbering
+
+\input{front-cover/front-cover} \cleardoublepage
+
+\setcounter{secnumdepth}{-1}						% Disable section numbering in table of contents
+
+\onehalfspacing										% Sets the line spacing in the document to 1.5
+
+% #####################   Introductory Information     ###########################
+
+{
+\pagenumbering{Roman}  								% Enable Roman Page Numbering
+
+\input{front-cover/abstract-in-portuguese} \cleardoublepage
+
+\setcounter{tocdepth}{5}
+\input{front-cover/index} \cleardoublepage
+}
+% ###############################################################
+\pagenumbering{arabic}  											% Enable Regular Page Numbering
+\restoregeometry
+
+\setcounter{secnumdepth}{5}											% Enable section numbering up to SubSubSection (level 5)
+
+% #################### Start of the Chapters ######################
+\input{chapters/chapter-01} \cleardoublepage	% Introdução
+
+\input{chapters/chapter-02} \cleardoublepage	% Enquadramento Teórico
+
+\input{chapters/chapter-03} \cleardoublepage	% Arquitetura
+
+\input{chapters/chapter-04} \cleardoublepage	% Refatorização Cloud-Native
+
+\input{chapters/chapter-05} \cleardoublepage	% Helm Chart
+
+\input{chapters/chapter-06} \cleardoublepage	% Módulo de Inteligência Artificial
+
+\input{chapters/chapter-07} \cleardoublepage	% CI/CD
+
+% Entrega de 19-11-2026 (especificação da solução): só os capítulos 1 a 7.
+% Para a entrega final (07-01-2027), descomentar os capítulos 8 e 9 e a Conclusão (os ficheiros já existem, só com títulos).
+%\input{chapters/chapter-08} \cleardoublepage	% Instalação e Execução no Minikube
+
+%\input{chapters/chapter-09} \cleardoublepage	% Testes e Resultados
+
+
+% #################### End Chapter and Bibliography ######################
+\setcounter{secnumdepth}{-1}
+%\input{chapters/conclusions} \cleardoublepage
+
+% Referências (APA 7, biblatex com biber).
+\input{chapters/bibliography} \cleardoublepage
+
+\end{document}

@@ -1,0 +1,54 @@
+% ----
+% ---- 2 Enquadramento Teórico ----
+% ----
+\chapter{Enquadramento Teórico}\label{sec:enquadramento}
+Este capítulo apresenta os conceitos em que o trabalho se apoia e mostra, para cada um, como se aplica à Orbi. Os conceitos seguem do mais geral para o mais concreto. Começa pela computação na \textit{cloud}, com as suas características e os modelos de serviço e de implantação, que situam o trabalho: onde e de que forma a Orbi será executada. Por fim, apresentam-se as tecnologias e práticas que o trabalho usa, numa ordem em que cada uma se apoia na anterior: os princípios \textit{cloud-native}, que definem como construir a aplicação, os \textit{containers} e o \textit{Kubernetes}, que a executam, o Helm, que a instala no \textit{Kubernetes}, e a integração e entrega contínuas, que automatizam todo o processo.
+
+\section{Cloud Computing}\label{sec:cloud-computing}
+A computação na \textit{cloud} é um modelo que permite aceder, através da Internet, a recursos de computação, como servidores, armazenamento, redes e aplicações, alojados em \textit{data centers} de terceiros. Em vez de comprar e manter servidores próprios, as organizações usam estes recursos conforme as necessidades e pagam apenas o que utilizam \parencite{mell2011nist}.
+
+O NIST (\textit{National Institute of Standards and Technology}), o instituto de normas dos Estados Unidos, descreve este modelo com cinco características essenciais, três modelos de serviço e quatro modelos de implantação \parencite{mell2011nist}. As características essenciais são o serviço a pedido, o acesso pela rede, a partilha de recursos, a elasticidade e o serviço medido.
+% [entrega final] As características essenciais, e a forma como aparecem na Orbi, são as seguintes:
+
+% [entrega final] (bloco comentado na especificação)
+% \begin{itemize}
+%    \item \textbf{Serviço a pedido} (\textit{on-demand self-service}): o \textit{cluster}, o registo de imagens e os discos criam-se com comandos, sem intervenção do fornecedor, e apagam-se quando deixam de ser precisos;
+%    \item \textbf{Acesso pela rede} (\textit{broad network access}): o sistema é acessível pela Internet, a partir de qualquer dispositivo com ligação;
+%    \item \textbf{Partilha de recursos} (\textit{resource pooling}): na \textit{cloud}, os nós do \textit{cluster} são máquinas virtuais em servidores físicos partilhados com outros clientes, e os componentes da Orbi partilham os mesmos nós;
+%    \item \textbf{Elasticidade} (\textit{rapid elasticity}): o número de réplicas da API Gateway aumenta e diminui automaticamente consoante a carga;
+%    \item \textbf{Serviço medido} (\textit{measured service}): o fornecedor regista o uso de cada recurso e cobra-o consoante o tempo de utilização, por isso parar o \textit{cluster} quando não é usado reduz o custo.
+% \end{itemize}
+
+Quando a Orbi for publicada no AKS, terá as cinco características, mas três delas são garantidas pelo próprio fornecedor, sem o trabalho ter de fazer nada: é a \textit{Microsoft Azure} que cria os recursos a pedido, os torna acessíveis pela Internet e mede o seu uso para os cobrar. Além disso, durante o trabalho o sistema correrá num \textit{cluster} local, onde estas três não se aplicam. Por isso, o trabalho vai focar-se nas duas características que dependem da forma como o sistema é construído e configurado:
+
+\begin{itemize}
+   \item \textbf{Elasticidade:} o sistema aumentará e diminuirá os recursos que usa consoante a carga, através do escalamento descrito a seguir;
+   \item \textbf{Partilha de recursos:} os componentes partilharão os mesmos nós do \textit{cluster}, por isso o Helm Chart definirá os recursos que cada um reserva e o máximo que pode usar, e o Orquestrador poderá limitar os recursos no \textit{namespace}, o espaço do \textit{cluster} onde ficam todos os componentes da Orbi.
+\end{itemize}
+
+A elasticidade apoia-se na escalabilidade, ou seja, na capacidade de um recurso responder a mais ou menos procura \parencite{erl2013cloud}. Pode ser horizontal, quando se acrescentam ou retiram recursos do mesmo tipo (por exemplo, mais cópias de um servidor), ou vertical, quando um recurso é substituído por outro com mais capacidade (por exemplo, uma máquina com mais processadores).
+% [entrega final] O escalamento horizontal é, em geral, mais barato, pode ser automático e não está limitado pela capacidade de uma só máquina, mas exige que a aplicação funcione com várias cópias ao mesmo tempo.
+% [entrega final] O vertical não obriga a mudar a aplicação, mas está limitado pela maior máquina disponível e costuma obrigar a parar ou reiniciar o componente.
+Na Orbi, o escalamento será horizontal. A API Gateway, que recebe todos os pedidos, escalará automaticamente com o HPA (\textit{Horizontal Pod Autoscaler}), consoante o uso do processador \parencite{kubernetes_hpa}. O número de réplicas dos restantes componentes poderá ser alterado no Helm Chart ou através do módulo de inteligência artificial.
+
+\textcite{erl2013cloud} acrescentam a resiliência, ou seja, a existência de recursos redundantes para que o sistema continue a funcionar quando um deles falha. Na Orbi, a redundância virá das réplicas, o \textit{Kubernetes} voltará a iniciar automaticamente os componentes que falham, e os dados ficarão em volumes persistentes, que não se perderão nesses reinícios. Os modelos de serviço e de implantação são apresentados nas secções seguintes.
+
+\section{Modelos de Serviço}\label{sec:modelos-servico}
+Os modelos de serviço distinguem-se pela parte da infraestrutura que fica a cargo do fornecedor \parencite{mell2011nist}. No IaaS (\textit{Infrastructure as a Service}), o fornecedor disponibiliza máquinas virtuais, armazenamento e rede, e o cliente gere o sistema operativo e as aplicações. No PaaS (\textit{Platform as a Service}), o fornecedor gere também a plataforma onde as aplicações correm, e o cliente só entrega as aplicações. No SaaS (\textit{Software as a Service}), o cliente usa uma aplicação já pronta, sem gerir nada da infraestrutura.
+
+Durante o trabalho, o sistema será executado num \textit{cluster} local, com o \textit{Minikube}. No fim, será publicado no AKS (\textit{Azure Kubernetes Service}), um serviço de \textit{Kubernetes} gerido que fica entre o IaaS e o PaaS. A \textit{Microsoft Azure} gere o plano de controlo do \textit{cluster}, a parte que decide onde corre cada \textit{container} e que o volta a iniciar quando falha. Os nós, porém, são máquinas virtuais, e serão os autores a escolher quantas são e de que tamanho. Os autores também definirão como cada componente é executado. O \textit{GitHub}, com o \textit{GitHub Actions} e o \textit{GitHub Container Registry} (GHCR), será usado como SaaS.
+
+\section{Modelos de Implantação}\label{sec:modelos-implantacao}
+Quanto à implantação, uma \textit{cloud} pode ser pública (partilhada pelos clientes de um fornecedor), privada (usada por uma só organização), comunitária (partilhada por organizações com interesses comuns) ou híbrida (a combinação de duas ou mais) \parencite{mell2011nist}. A Orbi será publicada numa \textit{cloud} pública, a \textit{Microsoft Azure}, porque esta não exige investimento em equipamento e porque os autores têm créditos através da conta \textit{Azure for Students}.
+
+\section{Cloud-Native}\label{sec:cloud-native}
+Uma aplicação \textit{cloud-native} é pensada para tirar partido da \textit{cloud} desde o início \parencite{cncf_definition}. É dividida em serviços pequenos e independentes, executados em \textit{containers}, que se podem iniciar, parar e replicar automaticamente. Para isso, cada serviço deve ter uma imagem pequena, receber a configuração do ambiente onde corre em vez de a ter no código, indicar se está a funcionar e pronto a receber pedidos, e não guardar dados em memória entre pedidos, para qualquer réplica poder responder \parencite{wiggins_twelve_factor}. Estes princípios são detalhados no capítulo 4.
+
+\section{Containers e Kubernetes}\label{sec:kubernetes}
+Uma imagem junta uma aplicação com tudo aquilo de que ela precisa para correr, e um \textit{container} é essa imagem em execução, que se comporta da mesma forma em qualquer máquina. O \textit{Kubernetes} é uma plataforma que gere \textit{containers} num conjunto de máquinas, chamado \textit{cluster}, em que cada máquina é um nó \parencite{kubernetes_overview}. Em vez de se iniciar cada \textit{container} à mão, descreve-se o estado pretendido em objetos, por exemplo um Deployment, que indica a imagem a executar e quantas réplicas manter, e um Service, que dá a essas réplicas um endereço estável. O \textit{Kubernetes} compara continuamente o estado real com o pretendido e corrige as diferenças: volta a iniciar um \textit{container} que falha, distribui as réplicas pelos nós e substitui-as sem interromper o serviço. Na Orbi, todos os componentes serão executados num \textit{cluster} \textit{Kubernetes}, como se descreve no capítulo 3.
+
+\section{Helm}\label{sec:helm-conceito}
+O \textit{Kubernetes} descreve cada componente com vários objetos (por exemplo, um para o executar, outro para o tornar acessível na rede e outro para a sua configuração), e um sistema com sete componentes chega facilmente às dezenas de ficheiros. O Helm é um gestor de pacotes para o \textit{Kubernetes} que junta esses objetos num único pacote, chamado \textit{chart}. Os valores que mudam de um ambiente para outro, como o número de réplicas ou os limites de recursos, ficam num só ficheiro, e todo o sistema instala-se, atualiza-se ou remove-se com um único comando \parencite{helm_docs}.
+
+\section{Integração e Entrega Contínuas (CI/CD)}\label{sec:cicd-conceito}
+A integração contínua (CI, \textit{Continuous Integration}) consiste em testar automaticamente o código sempre que é alterado, para detetar erros cedo. A entrega contínua (CD, \textit{Continuous Delivery}) consiste em preparar automaticamente o que é preciso para publicar essa versão, como as imagens dos \textit{containers}. Na Orbi, as duas serão feitas com o \textit{GitHub Actions}, o serviço de automação do \textit{GitHub}, que corre os passos definidos num ficheiro do repositório sempre que há alterações \parencite{github_actions}.

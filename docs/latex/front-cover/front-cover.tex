@@ -1,0 +1,48 @@
+% Capa do template, com a faixa da UPCA (figures/capa-upca.pdf), igual à do relatório de Arquiteturas.
+
+\begin{titlepage}
+	\clearpage
+	\newgeometry{left=6.50cm, right=3.25cm, bottom=4.00cm}
+	\fontfamily{phv}
+	\begin{figure}[t!]
+		\vspace*{(-2.54cm -\voffset-\topmargin-\headheight-\headsep)}
+		\includegraphics[width=1.00\paperwidth,pagecenter]{figures/capa-upca.pdf}
+	\end{figure}
+
+
+	\begin{flushleft}
+	\newcommand\nbvspace[1][3]{\vspace*{\stretch{#1}}}
+	\newcommand\nbstretchyspace{\spaceskip0.5em plus 0.25em minus 0.25em}
+	\newcommand{\nbtitlestretch}{\spaceskip0.6em}
+	\pagestyle{empty}
+
+		\bfseries
+		\nbvspace[3]
+		{\Large
+			PLATAFORMA PARA GESTÃO DE MOBILIDADE URBANA}
+
+		\mdseries		% Texto normal, não bold
+		{\Large MODERNIZAÇÃO CLOUD-NATIVE COM HELM E IA}
+
+
+
+		\nbvspace[2]
+		{\normalsize Daniel Sousa (nº 22601)} \\[0.2em]
+		{\normalsize Luís Pereira (nº 18446)} \\[0.2em]
+		{\normalsize Luís Ribeiro (nº 22602)} \\[2.0em]
+
+
+
+		\small Relatório do trabalho prático da unidade curricular\\
+		\small Sistemas de Computação na Cloud\\
+		\small Mestrado em Engenharia Informática\\
+		\small Universidade Politécnica do Cávado e do Ave \\[3.0em]
+
+
+
+		% Na entrega final (07-01-2027), passar a "janeiro, 2027".
+		{\normalsize novembro, 2026}
+		\nbvspace[1]
+
+\end{flushleft}
+\end{titlepage}

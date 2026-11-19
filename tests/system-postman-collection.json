@@ -1,0 +1,1313 @@
+{
+   "info": {
+      "name": "Orbi - Testes de sistema",
+      "description": "Testes de sistema do Orbi: o percurso completo da gestão da frota, através do gateway e dos dois microsserviços (Autenticação e Frota). Corre no terminal, na raiz do projeto, com 'npm run test:system', com o sistema ligado ('docker compose up -d'): o script 'tests/run-system-tests.js' gera o token da bicicleta a meio do percurso (com o script da Autenticação). No Postman (Run collection), a variável 'vehicleToken' preenche-se à mão (gera-se com 'npm run generate-vehicle-token -- <vehicleId>' na Autenticação, depois de a bicicleta ser criada). Cada execução cria um cliente e um gestor (emails terminados em '@orbi.test') e uma bicicleta com uma intervenção; no fim, a bicicleta é retirada e as duas contas removidas. A zona de testes (Corvo, Açores) cria-se na primeira execução e reaproveita-se depois, porque as zonas não se removem. Os pedidos de administrador usam o administrador criado no arranque da Autenticação.",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+   },
+   "item": [
+      {
+         "name": "0. Estado dos serviços",
+         "item": [
+            {
+               "name": "Gateway online",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Mensagem: O gateway está online!', () => pm.expect(pm.response.json().message).to.eql('O gateway está online!'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api"
+               }
+            },
+            {
+               "name": "Serviço auth online",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 sem token', () => pm.response.to.have.status(200));",
+                           "pm.test('O serviço está ligado à base de dados', () => pm.expect(pm.response.json().success).to.eql(true));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/status/auth"
+               }
+            },
+            {
+               "name": "Serviço fleet online",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 sem token', () => pm.response.to.have.status(200));",
+                           "pm.test('O serviço está ligado à base de dados', () => pm.expect(pm.response.json().success).to.eql(true));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/status/fleet"
+               }
+            }
+         ]
+      },
+      {
+         "name": "1. Preparação (administrador e gestor)",
+         "item": [
+            {
+               "name": "Iniciar sessão como administrador",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Perfil admin', () => pm.expect(pm.response.json().data[0].role).to.eql('admin'));",
+                           "pm.collectionVariables.set('adminToken', pm.response.json().token);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/auth/login"
+               }
+            },
+            {
+               "name": "Registar o cliente",
+               "event": [
+                  {
+                     "listen": "prerequest",
+                     "script": {
+                        "exec": [
+                           "// email diferente em cada execução",
+                           "pm.collectionVariables.set('customerEmail', `sistema.cliente.${Date.now()}@orbi.test`);"
+                        ]
+                     }
+                  },
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                           "pm.test('Fica com o perfil de cliente', () => pm.expect(pm.response.json().data[0].role).to.eql('customer'));",
+                           "pm.collectionVariables.set('customerToken', pm.response.json().token);",
+                           "pm.collectionVariables.set('customerId', pm.response.json().data[0].id);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"name\": \"Cliente do Teste de Sistema\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/auth/signup"
+               }
+            },
+            {
+               "name": "Registar o futuro gestor",
+               "event": [
+                  {
+                     "listen": "prerequest",
+                     "script": {
+                        "exec": [
+                           "pm.collectionVariables.set('managerEmail', `sistema.gestor.${Date.now()}@orbi.test`);"
+                        ]
+                     }
+                  },
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                           "pm.collectionVariables.set('managerId', pm.response.json().data[0].id);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"name\": \"Gestor do Teste de Sistema\",\n  \"email\": \"{{managerEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/auth/signup"
+               }
+            },
+            {
+               "name": "O cliente não pode gerir bicicletas",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                           "pm.test('Mensagem: Não tem permissão para esta operação.', () => pm.expect(pm.response.json().message).to.eql('Não tem permissão para esta operação.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{customerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"code\": \"ORB-9999\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/vehicles"
+               }
+            },
+            {
+               "name": "Tornar a conta gestor (administrador)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Perfil passou a manager', () => pm.expect(pm.response.json().data[0].role).to.eql('manager'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{adminToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "PATCH",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"role\": \"manager\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/users/{{managerId}}/role"
+               }
+            },
+            {
+               "name": "Iniciar sessão como gestor",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Perfil manager no token novo', () => pm.expect(pm.response.json().data[0].role).to.eql('manager'));",
+                           "pm.collectionVariables.set('managerToken', pm.response.json().token);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"email\": \"{{managerEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/auth/login"
+               }
+            },
+            {
+               "name": "O gestor encontra o cliente pelo email",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Encontra o cliente', () => pm.expect(pm.response.json().data.map((user) => user.id)).to.include(pm.variables.get('customerId')));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/users?email={{customerEmail}}"
+               }
+            },
+            {
+               "name": "Procurar a zona de testes (administrador)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "const zone = pm.response.json().data.find((zone) => zone.name === pm.variables.get('zoneName'));",
+                           "// as zonas não se removem: a zona de testes cria-se na primeira execução e reaproveita-se nas seguintes",
+                           "if (zone) {",
+                           "   pm.collectionVariables.set('zoneId', zone.id);",
+                           "   pm.execution.setNextRequest('Adicionar a bicicleta (gestor)');",
+                           "}"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{adminToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/zones"
+               }
+            },
+            {
+               "name": "Criar a zona de testes (administrador)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                           "pm.test('Região Açores', () => pm.expect(pm.response.json().data[0].region).to.eql('Açores'));",
+                           "pm.collectionVariables.set('zoneId', pm.response.json().data[0].id);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{adminToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"name\": \"{{zoneName}}\",\n  \"region\": \"Açores\",\n  \"boundary\": [\n    {\n      \"latitude\": 39.69,\n      \"longitude\": -31.13\n    },\n    {\n      \"latitude\": 39.69,\n      \"longitude\": -31.09\n    },\n    {\n      \"latitude\": 39.72,\n      \"longitude\": -31.09\n    },\n    {\n      \"latitude\": 39.72,\n      \"longitude\": -31.13\n    }\n  ]\n}"
+                  },
+                  "url": "{{baseUrl}}/api/zones"
+               }
+            },
+            {
+               "name": "Adicionar a bicicleta (gestor)",
+               "event": [
+                  {
+                     "listen": "prerequest",
+                     "script": {
+                        "exec": [
+                           "// código aleatório (ORB-9000 a ORB-9998); se já existir, tenta outro",
+                           "pm.collectionVariables.set('vehicleCode', `ORB-${9000 + Math.floor(Math.random() * 999)}`);"
+                        ]
+                     }
+                  },
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "const tries = Number(pm.variables.get('vehicleTries'));",
+                           "if (pm.response.code === 409 && tries < 5) {",
+                           "   pm.collectionVariables.set('vehicleTries', tries + 1);",
+                           "   pm.execution.setNextRequest(pm.info.requestName);",
+                           "} else {",
+                           "   pm.test('Status 201', () => pm.response.to.have.status(201));",
+                           "   pm.test('Disponível e sem telemetria', () => { pm.expect(pm.response.json().data[0].status).to.eql('available'); pm.expect(pm.response.json().data[0].battery).to.eql(null); });",
+                           "   pm.collectionVariables.set('vehicleId', pm.response.json().data[0].id);",
+                           "}"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"code\": \"{{vehicleCode}}\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/vehicles"
+               }
+            }
+         ]
+      },
+      {
+         "name": "2. Telemetria e mapa",
+         "item": [
+            {
+               "name": "Telemetria com o token do gestor",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 403', () => pm.response.to.have.status(403));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"battery\": 80,\n  \"latitude\": 39.7,\n  \"longitude\": -31.11\n}"
+                  },
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/telemetry"
+               }
+            },
+            {
+               "name": "Telemetria da bicicleta (token da bicicleta)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 com o token da própria bicicleta', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{vehicleToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"battery\": 80,\n  \"latitude\": 39.7,\n  \"longitude\": -31.11\n}"
+                  },
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/telemetry"
+               }
+            },
+            {
+               "name": "Token da bicicleta fora da telemetria",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 403 no gateway', () => pm.response.to.have.status(403));",
+                           "pm.test('Mensagem: Não tem permissão para esta operação.', () => pm.expect(pm.response.json().message).to.eql('Não tem permissão para esta operação.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{vehicleToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/zones"
+               }
+            },
+            {
+               "name": "O cliente vê a bicicleta no mapa",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('A bicicleta aparece no mapa', () => pm.expect(pm.response.json().data.map((vehicle) => vehicle.id)).to.include(pm.variables.get('vehicleId')));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{customerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/available?lat=39.7&lng=-31.11&radius=1000"
+               }
+            },
+            {
+               "name": "O gestor vê a bicicleta sem sinalização",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "const vehicle = pm.response.json().data.find((vehicle) => vehicle.id === pm.variables.get('vehicleId'));",
+                           "pm.test('Bateria 80% e sem sinalização', () => { pm.expect(vehicle).to.exist; pm.expect(vehicle.battery).to.eql(80); pm.expect(vehicle.flagReasons).to.eql([]); });"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles"
+               }
+            },
+            {
+               "name": "Telemetria com pouca bateria",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 com o token da própria bicicleta', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{vehicleToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"battery\": 10,\n  \"latitude\": 39.7,\n  \"longitude\": -31.11\n}"
+                  },
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/telemetry"
+               }
+            },
+            {
+               "name": "A bicicleta com pouca bateria sai do mapa",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('A bicicleta não aparece no mapa', () => pm.expect(pm.response.json().data.map((vehicle) => vehicle.id)).to.not.include(pm.variables.get('vehicleId')));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{customerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/available?lat=39.7&lng=-31.11&radius=1000"
+               }
+            },
+            {
+               "name": "O gestor vê a bicicleta sinalizada",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "const vehicle = pm.response.json().data.find((vehicle) => vehicle.id === pm.variables.get('vehicleId'));",
+                           "pm.test('Sinalizada por pouca bateria', () => { pm.expect(vehicle).to.exist; pm.expect(vehicle.flagReasons).to.eql(['low_battery']); });"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles"
+               }
+            }
+         ]
+      },
+      {
+         "name": "3. Intervenção do gestor",
+         "item": [
+            {
+               "name": "O cliente não pode abrir intervenções",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 403', () => pm.response.to.have.status(403));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{customerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"type\": \"charging\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+               }
+            },
+            {
+               "name": "Abrir uma intervenção de carregamento (gestor)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                           "const intervention = pm.response.json().data[0];",
+                           "pm.test('Aberta, do tipo carregamento, pelo gestor', () => { pm.expect(intervention.type).to.eql('charging'); pm.expect(intervention.closedAt).to.eql(null); pm.expect(intervention.managerId).to.eql(pm.variables.get('managerId')); });",
+                           "pm.collectionVariables.set('interventionId', intervention.id);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"type\": \"charging\",\n  \"note\": \"Teste de sistema\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+               }
+            },
+            {
+               "name": "A bicicleta fica fora de serviço",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Fora de serviço', () => pm.expect(pm.response.json().data[0].status).to.eql('out_of_service'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+               }
+            },
+            {
+               "name": "Não se retira uma bicicleta com uma intervenção aberta",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                           "pm.test('Mensagem: Esta bicicleta tem uma intervenção aberta. Fecha a intervenção antes de a retirar.', () => pm.expect(pm.response.json().message).to.eql('Esta bicicleta tem uma intervenção aberta. Fecha a intervenção antes de a retirar.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "DELETE",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+               }
+            },
+            {
+               "name": "Telemetria depois de carregar",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 com o token da própria bicicleta', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{vehicleToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [
+                     {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                     }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"battery\": 100,\n  \"latitude\": 39.7,\n  \"longitude\": -31.11\n}"
+                  },
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/telemetry"
+               }
+            },
+            {
+               "name": "Fora de serviço não aparece no mapa, mesmo carregada",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('A bicicleta não aparece no mapa', () => pm.expect(pm.response.json().data.map((vehicle) => vehicle.id)).to.not.include(pm.variables.get('vehicleId')));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{customerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/available?lat=39.7&lng=-31.11&radius=1000"
+               }
+            },
+            {
+               "name": "Fechar a intervenção (gestor)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Fica com a data de fecho', () => pm.expect(pm.response.json().data[0].closedAt).to.not.eql(null));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions/{{interventionId}}/close"
+               }
+            },
+            {
+               "name": "Fechar a mesma intervenção outra vez",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                           "pm.test('Mensagem: Esta intervenção já está fechada.', () => pm.expect(pm.response.json().message).to.eql('Esta intervenção já está fechada.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "POST",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions/{{interventionId}}/close"
+               }
+            },
+            {
+               "name": "Ver o histórico de intervenções (gestor)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Tem a intervenção fechada', () => { const found = pm.response.json().data.find((intervention) => intervention.id === pm.variables.get('interventionId')); pm.expect(found).to.exist; pm.expect(found.closedAt).to.not.eql(null); });"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+               }
+            },
+            {
+               "name": "A bicicleta volta ao mapa",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('A bicicleta aparece no mapa', () => pm.expect(pm.response.json().data.map((vehicle) => vehicle.id)).to.include(pm.variables.get('vehicleId')));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{customerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/available?lat=39.7&lng=-31.11&radius=1000"
+               }
+            },
+            {
+               "name": "A bicicleta está disponível e sem sinalização",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "const vehicle = pm.response.json().data.find((vehicle) => vehicle.id === pm.variables.get('vehicleId'));",
+                           "pm.test('Disponível, 100% e sem sinalização', () => { pm.expect(vehicle).to.exist; pm.expect(vehicle.status).to.eql('available'); pm.expect(vehicle.battery).to.eql(100); pm.expect(vehicle.flagReasons).to.eql([]); });"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles"
+               }
+            }
+         ]
+      },
+      {
+         "name": "4. Limpeza",
+         "item": [
+            {
+               "name": "Retirar a bicicleta (gestor)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "DELETE",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+               }
+            },
+            {
+               "name": "A bicicleta retirada já não existe",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{managerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+               }
+            },
+            {
+               "name": "O cliente remove a conta",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{customerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "DELETE",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "O token do cliente removido deixa de valer",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                           "pm.test('Mensagem: A sessão já não é válida.', () => pm.expect(pm.response.json().message).to.eql('A sessão já não é válida.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{customerToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Remover o gestor (administrador)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "bearer",
+                     "bearer": [
+                        {
+                           "key": "token",
+                           "value": "{{adminToken}}",
+                           "type": "string"
+                        }
+                     ]
+                  },
+                  "method": "DELETE",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/users/{{managerId}}"
+               }
+            }
+         ]
+      }
+   ],
+   "event": [
+      {
+         "listen": "test",
+         "script": {
+            "exec": [
+               "// corre depois de todos os pedidos: todas as respostas têm o mesmo formato",
+               "pm.test('Formato da resposta { status, success, message }', () => {",
+               "   const body = pm.response.json();",
+               "   pm.expect(body.status).to.eql(pm.response.code);",
+               "   pm.expect(body.success).to.eql(pm.response.code < 400);",
+               "   pm.expect(body.message).to.be.a('string');",
+               "});"
+            ]
+         }
+      }
+   ],
+   "variable": [
+      {
+         "key": "baseUrl",
+         "value": "http://localhost:3000"
+      },
+      {
+         "key": "password",
+         "value": "Orbi2026!"
+      },
+      {
+         "key": "adminEmail",
+         "value": "admin@orbi.test"
+      },
+      {
+         "key": "adminPassword",
+         "value": "Orbi2026!"
+      },
+      {
+         "key": "zoneName",
+         "value": "Zona de testes de sistema"
+      },
+      {
+         "key": "vehicleToken",
+         "value": ""
+      },
+      {
+         "key": "adminToken",
+         "value": ""
+      },
+      {
+         "key": "customerEmail",
+         "value": ""
+      },
+      {
+         "key": "customerToken",
+         "value": ""
+      },
+      {
+         "key": "customerId",
+         "value": ""
+      },
+      {
+         "key": "managerEmail",
+         "value": ""
+      },
+      {
+         "key": "managerToken",
+         "value": ""
+      },
+      {
+         "key": "managerId",
+         "value": ""
+      },
+      {
+         "key": "zoneId",
+         "value": ""
+      },
+      {
+         "key": "vehicleId",
+         "value": ""
+      },
+      {
+         "key": "vehicleCode",
+         "value": ""
+      },
+      {
+         "key": "vehicleTries",
+         "value": "0"
+      },
+      {
+         "key": "interventionId",
+         "value": ""
+      }
+   ]
+}

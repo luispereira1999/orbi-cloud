@@ -1,0 +1,206 @@
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{makeidx}
+\usepackage{graphicx}
+\usepackage[export]{adjustbox}		% TO allow better image alignment control
+%\usepackage{fancyvrb}
+
+\usepackage{pdfpages} 				% To be able to insert PDFs
+
+%\usepackage{showframe}				%to show the margins
+
+\usepackage{calc}					% To allow arithmetic in latex script
+
+\usepackage[portuguese]{babel}		% Set the default language to Portuguese (Portugal)
+%\usepackage[english]{babel}			% Set the defalult language to English
+\usepackage{indentfirst}			% Enables the indentation on the first pharagraph
+
+\usepackage{array}
+\usepackage{xcolor}					% Allows to change text color
+\usepackage{setspace}				% Allows to change spacing in the document
+%\usepackage[acronym]{glossaries}	% Package for glossaries related ententries
+\usepackage[notbib]{tocbibind}		% Adds the Index to the Table of Contents (a bibliografia entra no índice pelo heading=bibintoc)
+\usepackage{enumitem}				% Customize lists
+
+% ---- Referências em APA 7 (biblatex-apa, compilado com o biber) ----
+\usepackage{csquotes}
+\DeclareQuoteStyle{straight}{\textquotedbl}{\textquotedbl}{\textquotesingle}{\textquotesingle}
+\setquotestyle{straight}
+
+\usepackage[style=apa, backend=biber]{biblatex}
+\addbibresource{bibliography/references.bib}
+
+\DefineBibliographyStrings{portuguese}{
+  and       = {e},
+  andothers = {et al\adddot},
+  nodate    = {s.d.},
+  retrieved = {consultado a},
+  from      = {em},
+  page      = {p\adddot},
+  pages     = {pp\adddot},
+  version   = {versão},
+}
+
+% "e" em vez de "&" entre os dois últimos autores
+\DeclareDelimFormat[bib,biblist,parencite,textcite]{finalnamedelim}{\addspace\bibstring{and}\space}
+
+% referências alinhadas à esquerda (nos endereços compridos o texto justificado abria espaços)
+\renewcommand*{\bibfont}{\raggedright}
+
+% datas em português: "(2026, 12 de novembro)" na referência e "15 de novembro de 2026" na data de consulta
+% (o biblatex-apa usa a ordem do inglês), e "s.d.-a" em vez de "s.d. a" quando há várias obras sem data
+\DefineBibliographyExtras{portuguese}{%
+  \renewcommand{\apashortdash}{-}%
+  \protected\def\mkbibdateapalong#1#2#3#4{%
+    \ifboolexpr{ (test {\ifentrytype{article}}
+                  or (test {\ifentrytype{inbook}} and not test {\ifnameundef{editor}}))
+                 and not test {\iffieldequalstr{entrysubtype}{nonacademic}} }
+      {\clearfield{labelmonth}\clearfield{labelday}}
+      {}%
+    \iffieldundef{#1}{}{\iffieldbibstring{#1}{\bibncpstring{\thefield{#1}}}{\thefield{#1}}}%
+    \iffieldundef{#2}{}{\iffieldundef{#1}{}{\addcomma\addspace}%
+      \iffieldbibstring{#2}{\bibcplstring{\thefield{#2}}}{\thefield{#2}}}%
+    \iffieldundef{#4}{}{\iffieldundef{#1}{}{\addcomma\addspace}\stripzeros{\thefield{#4}}}%
+    \iffieldundef{#3}{}{%
+      \iffieldundef{#4}{\iffieldundef{#1}{}{\addcomma\addspace}}{\addspace de\addspace}%
+      \mkbibmonth{\thefield{#3}}}}%
+  \protected\def\mkbibdateapalongextra#1#2#3#4{%
+    \ifboolexpr{ (test {\ifentrytype{article}}
+                  or (test {\ifentrytype{inbook}} and not test {\ifnameundef{editor}}))
+                 and not test {\iffieldequalstr{entrysubtype}{nonacademic}} }
+      {\clearfield{labelmonth}\clearfield{labelday}}
+      {}%
+    \iffieldundef{#1}{}{\iffieldbibstring{#1}{\bibncpstring{\thefield{#1}}}{\thefield{#1}}\printfield{extradate}}%
+    \iffieldundef{#2}{}{\iffieldundef{#1}{}{\addcomma\addspace}%
+      \iffieldbibstring{#2}{\bibcplstring{\thefield{#2}}}{\thefield{#2}}}%
+    \iffieldundef{#4}{}{\iffieldundef{#1}{}{\addcomma\addspace}\stripzeros{\thefield{#4}}}%
+    \iffieldundef{#3}{}{%
+      \iffieldundef{#4}{\iffieldundef{#1}{}{\addcomma\addspace}}{\addspace de\addspace}%
+      \mkbibmonth{\thefield{#3}}}}%
+  \protected\def\mkbibdateapalongmdy#1#2#3#4{%
+    \iffieldundef{#4}{}{\stripzeros{\thefield{#4}}}%
+    \iffieldundef{#3}{}{\iffieldundef{#4}{}{\addspace de\addspace}\mkbibmonth{\thefield{#3}}}%
+    \iffieldundef{#1}{}{\iffieldundef{#3}{}{\addspace de\addspace}%
+      \iffieldbibstring{#1}{\bibncpstring{\thefield{#1}}}{\thefield{#1}}}}%
+}
+
+% ---- Orbi: pacotes do relatório ----
+\usepackage{url}					% \url{...} para endereços web
+\usepackage{tabularx}				% tabelas com a largura da página
+\usepackage{float}					% permite a opção [H] em tabelas e figuras
+\usepackage[section]{placeins}		% as figuras e tabelas não passam para a secção seguinte
+
+% Coluna "Y": igual à X do tabularx, mas com texto alinhado à esquerda
+% (evita espaços esticados e avisos "Underfull \hbox" em colunas estreitas).
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Lista dos requisitos: cada item tem o seu código (ex.: \item[RFC1]), alinhado
+% à esquerda numa coluna com largura fixa, e o texto alinhado à direita dela.
+\newenvironment{requisitos}
+  {\begin{list}{}{\setlength{\labelwidth}{2.6em}\setlength{\labelsep}{0.6em}%
+    \setlength{\leftmargin}{3.2em}\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}%
+    \renewcommand{\makelabel}[1]{##1\hfil}}}
+  {\end{list}}
+
+
+
+
+%Path to image load location
+\graphicspath{
+              {Images/}             
+             }
+         
+% Page Formats
+\usepackage[left=3.00cm, right=2.50cm, top=3.50cm, bottom=3.00cm]{geometry}
+
+%Set Font for main document
+% Main Text & Math: Roman Type as Times New Roman
+\renewcommand{\rmdefault}{ptm}
+\usepackage{mathptmx}
+
+% Front Pages Titles and preface titles in "Abstract" and "Resmo": Lucinda Sans Unico
+% https://en.wikipedia.org/wiki/Lucida_Sans_Unicode
+% Lucida Sans Unicode if not free in general, so in this case we are using Helvetica clone typeface as the closes font family. If for some reason you must really use Lucida Sans Unicode, you have to search the web for someone that went through the trouble of creating a typeface clone and released it for free.
+%\usepackage[scaled]{helvet}
+\usepackage[scaled]{helvet}
+
+
+%\usepackage{sectsty}				% help change the style of any or all of LaTeX's sectional headers
+
+\usepackage{titlesec}
+%\titleformat*{\chapter}{\huge\bfseries\sffamily}
+
+
+\titleformat{\chapter}[hang]
+{\fontfamily{phv}\bfseries\fontsize{12}{14.4pt}}
+%{\chaptertitlename \thechapter}
+{\thechapter.}
+{8pt}
+{\fontfamily{phv}\fontsize{12}{14.4pt}\MakeUppercase}							% Chapters Always in Uppercase
+\titlespacing*{\chapter}{0pt}{8pt}{10pt}
+
+
+
+\titleformat*{\section}{\fontsize{10}{12pt}\bfseries\sffamily\MakeUppercase}
+\titleformat*{\subsection}{\fontsize{10}{12pt}\sffamily\MakeUppercase}
+\titleformat*{\subsubsection}{\fontsize{10}{12pt}\bfseries\sffamily}
+\titleformat*{\paragraph}{\fontsize{10}{12pt}\itshape\sffamily}
+\makeatletter
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}%
+	{-2.5ex\@plus -1ex \@minus -.25ex}%
+	{1.25ex \@plus .25ex}%
+	{\normalfont\normalsize\bfseries}}
+\makeatother
+
+
+% ############################### TOC Definitions #######################
+% Make the Chapters in Table of Contents all UPPERCASE
+
+
+
+\usepackage{tocloft}
+\setlength{\cftbeforechapskip}{0.1cm}
+
+\usepackage{textcase}
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\l@chapter}{#1}{\MakeTextUppercase{#1}}{}{}
+\patchcmd{\l@section}{#1}{\MakeTextUppercase{#1}}{}{}
+\patchcmd{\l@subsection}{#1}{\MakeTextUppercase{#1}}{}{}
+\makeatother
+
+\renewcommand{\cfttoctitlefont}{\fontfamily{phv}\bfseries\fontsize{12}{14.4pt}}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}}
+\renewcommand\cftchapfont{\mdseries\fontsize{9}{10.8pt}}
+\renewcommand\cftsecfont{\bfseries\fontsize{8}{9.6pt}}
+\renewcommand\cftsubsecfont{\fontsize{8}{9.6pt}}
+\renewcommand\cftsubsubsecfont{\bfseries\fontsize{8}{9.6pt}}
+\renewcommand\cftparafont{\fontsize{8}{9.6pt}}
+
+% ---- Orbi: índices de figuras e de tabelas com o mesmo aspeto do índice ----
+\renewcommand{\cftloftitlefont}{\fontfamily{phv}\bfseries\fontsize{12}{14.4pt}}
+\renewcommand{\cftlottitlefont}{\fontfamily{phv}\bfseries\fontsize{12}{14.4pt}}
+\renewcommand\cftfigfont{\fontsize{9}{10.8pt}}
+\renewcommand\cftfigpagefont{\fontsize{9}{10.8pt}}
+\renewcommand\cfttabfont{\fontsize{9}{10.8pt}}
+\renewcommand\cfttabpagefont{\fontsize{9}{10.8pt}}
+
+
+
+
+% ########################### Glossaries ##############################
+%\makeglossaries
+%\newacronym{apa}{APA}{American Psychological Association}
+%\newacronym{apnor}{APNOR}{Associação de Politécnicos do Norte}
+
+
+
+
+
+
+
+
+% ---- Orbi: ligações clicáveis (endereços, citações e referências), sem caixas de cor; fica em último ----
+\usepackage[hidelinks]{hyperref}

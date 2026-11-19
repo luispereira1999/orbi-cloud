@@ -1,0 +1,94 @@
+% ----
+% ---- 6 Módulo de Inteligência Artificial ----
+% ----
+\chapter{Módulo de Inteligência Artificial}\label{sec:ia}
+Este capítulo especifica o Orquestrador, o microsserviço que permitirá ao administrador alterar o \textit{cluster} escrevendo instruções em linguagem natural, como "Escala o serviço da frota para 4 réplicas".
+
+\section{Visão Geral}\label{sec:ia-visao}
+% [entrega final] O Orquestrador será um microsserviço em \textit{Node.js}, como os restantes, e só existirá no \textit{Kubernetes}, porque é o \textit{cluster} que ele gere.
+O Orquestrador será acessível através da API Gateway, como os outros microsserviços, e só o administrador o poderá usar. Cada instrução será tratada em dois passos, cada um com a sua rota:
+
+\begin{enumerate}
+   \item \textbf{Planear} (\texttt{POST /api/orchestrator/plan}): o administrador envia a instrução em texto. O Orquestrador interpreta-a, gera a alteração correspondente, valida-a com as regras de segurança e devolve o plano, com a ação, o manifesto do \textit{Kubernetes}, o valor atual e o valor novo, e a indicação de se a ação é permitida. Nada é alterado neste passo;
+   \item \textbf{Aplicar} (\texttt{POST /api/orchestrator/apply}): se concordar com o plano, o administrador envia-o de volta. O Orquestrador valida-o outra vez e aplica-o no \textit{cluster}.
+\end{enumerate}
+
+Separar os dois passos permite ao administrador ver o que vai acontecer antes de acontecer, o que é importante porque um modelo de linguagem pode interpretar mal uma instrução. O Orquestrador não vai guardar o plano entre os dois passos: vai recebê-lo de novo no segundo e voltar a validá-lo, por isso vai continuar a ser um componente sem estado, e um plano alterado pelo caminho também vai ser verificado. Pela mesma razão, o Orquestrador poderá ter várias réplicas.
+
+\section{Interface em Linguagem Natural}\label{sec:ia-linguagem}
+Para interpretar as instruções, o Orquestrador usará um modelo de linguagem gratuito, executado dentro do próprio \textit{cluster} com o \textit{Ollama} \parencite{ollama}. O modelo escolhido é o \textit{Qwen2.5} \parencite{qwen2024qwen25}, um modelo de linguagem de código aberto, na versão de três mil milhões de parâmetros, que é suficientemente pequena para correr sem placa gráfica, embora mais devagar do que com uma.
+% [entrega final] Como a resposta pode demorar mais do que os outros pedidos, a API Gateway dará mais tempo às rotas do Orquestrador.
+O Orquestrador comunicará com o \textit{Ollama} através de uma API compatível com a da \textit{OpenAI}, por isso trocar de modelo, ou passar para um serviço na \textit{cloud}, será só uma alteração de configuração.
+
+O modelo não terá acesso ao \textit{cluster}. A sua única tarefa será transformar o texto numa ação estruturada, em JSON (um formato de texto para dados estruturados). O pedido ao modelo descreverá os componentes da Orbi, com os nomes em português que o administrador pode usar (por exemplo, "frota" ou "bicicletas" para a Frota), e as ações permitidas. A resposta será obrigada a seguir um esquema fixo, por isso o modelo não pode inventar campos nem devolver texto solto.
+% [entrega final] (exemplo comentado na especificação)
+% Por exemplo, a instrução "Escala o serviço da frota para 4 réplicas" dará origem a esta ação:
+%
+% {\small
+% \begin{verbatim}
+% { "action": "scale", "component": "fleet", "replicas": 4 }
+% \end{verbatim}
+% }
+%
+% Nesta ação, \texttt{fleet} é o nome interno da Frota.
+
+% [entrega final] Se o \textit{Ollama} não responder, o Orquestrador devolve um erro e não altera nada.
+
+\section{Tradução para Objetos Kubernetes}\label{sec:ia-traducao}
+% [entrega final] Cada ação corresponde a uma alteração a um objeto do \textit{Kubernetes}.
+O Orquestrador aceitará uma lista fechada de ações:
+
+\begin{itemize}
+   \item \textbf{Escalar} um componente, alterando o número de réplicas do seu Deployment;
+   \item \textbf{Mudar os recursos} de um componente, alterando os valores reservados e máximos de processador e de memória no seu Deployment;
+   \item \textbf{Escalamento automático}, criando ou alterando o HPA de um componente, com o mínimo e o máximo de réplicas e a percentagem de processador;
+   \item \textbf{Limitar o \textit{namespace}}, criando um LimitRange que define os recursos que cada \textit{container} pode usar, quando não indica os seus;
+   \item \textbf{Regras de rede}, aplicando uma NetworkPolicy de um conjunto predefinido, como isolar as bases de dados ou permitir que um microsserviço só receba pedidos da API Gateway.
+\end{itemize}
+
+A partir da ação, o Orquestrador gerará o manifesto do objeto a alterar, que será mostrado no plano. A tabela seguinte mostra alguns exemplos.
+
+\begin{table}[H]
+\caption{Exemplos de instruções e da forma como são tratadas.}\label{tab:exemplos-ia}
+\centering
+\begin{tabularx}{\textwidth}{|Y|Y|Y|}
+\hline
+\textbf{Instrução} & \textbf{Ação} & \textbf{Resultado} \\
+\hline
+"Escala o serviço da frota para 4 réplicas" & Escalar a Frota para quatro réplicas & Permitida \\
+\hline
+"Garante limites estritos de CPU no namespace" & LimitRange com um máximo de processador por \textit{container} & Permitida \\
+\hline
+"Põe o gateway a escalar sozinho até 5 réplicas" & HPA da API Gateway com um máximo de cinco réplicas & Permitida \\
+\hline
+"Escala a autenticação para 20 réplicas" & Escalar a Autenticação para 20 réplicas & Recusada: acima do máximo de cinco \\
+\hline
+"Apaga a base de dados da frota" & Nenhuma & Recusada: não é uma ação permitida \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section{Guarda-Costas de Políticas}\label{sec:ia-guardrails}
+As regras de segurança serão verificadas no código do Orquestrador e não pelo modelo de linguagem, para que uma resposta errada do modelo nunca chegue ao \textit{cluster}. Antes de qualquer alteração, o Orquestrador confirmará que:
+
+\begin{itemize}
+   \item a ação é uma das ações permitidas e tem apenas os campos esperados;
+   \item nas ações que mudam as réplicas, os recursos ou o HPA, o alvo é um dos três componentes da aplicação (a API Gateway e os dois microsserviços), e nunca o próprio Orquestrador, as bases de dados, o \textit{Ollama} ou os Secrets;
+   \item as NetworkPolicies são sempre do conjunto predefinido e só restringem as ligações, por isso podem proteger as bases de dados, mas nunca abrir acessos novos;
+   \item um LimitRange nunca fica abaixo dos recursos que os componentes já usam, para não impedir o \textit{MySQL} ou o \textit{Ollama} de voltarem a arrancar;
+   \item a alteração fica dentro dos limites definidos: entre uma e cinco réplicas, no máximo um núcleo de processador e 1 GB de memória por \textit{container}, e os valores reservados nunca acima dos máximos;
+% [entrega final] \item nada é apagado;
+   \item um componente com escalamento automático não é escalado à mão, porque o HPA desfaria a alteração. Nesse caso, a ação é recusada e o administrador é aconselhado a alterar o HPA.
+\end{itemize}
+
+Uma ação que não cumpra estas regras será recusada, com o motivo, e nunca será enviada ao \textit{cluster}.
+% [entrega final] Os limites serão valores da configuração do Orquestrador, que se podem ajustar no Helm Chart.
+Cada alteração aplicada ficará escrita nos registos do serviço, com o administrador que a pediu.
+
+\section{Integração com a API do Kubernetes}\label{sec:ia-k8s}
+O Orquestrador usará o cliente oficial do \textit{Kubernetes} para \textit{Node.js} (\texttt{@kubernetes/client-node}). Dentro do \textit{cluster}, o cliente vai autenticar-se sozinho com a ServiceAccount do Orquestrador, sem ser preciso guardar credenciais.
+% [entrega final] O cliente será usado para três coisas: ler o estado atual do objeto, para mostrar no plano o valor antes e depois, testar a alteração e aplicá-la.
+
+Antes de aplicar, o Orquestrador fará um teste no próprio servidor do \textit{Kubernetes} (\textit{dry-run}), que valida a alteração sem a gravar.
+% [entrega final] Se o teste falhar, a alteração não é feita e o erro é devolvido ao administrador.
+Por fim, as permissões da ServiceAccount limitarão o que o Orquestrador poderá fazer, mesmo que o código tenha um erro. Só poderá ler e alterar os Deployments, e ler, criar e alterar os HPA, os LimitRanges e as NetworkPolicies do \textit{namespace} da Orbi, e não terá acesso aos Secrets, a outros \textit{namespaces} nem à remoção de objetos.

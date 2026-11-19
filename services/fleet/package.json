@@ -1,0 +1,36 @@
+{
+  "name": "orbi-fleet",
+  "version": "1.0.0",
+  "description": "Microsserviço de Frota do Orbi: veículos, telemetria, zonas de operação, intervenções e sinalização.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "start:dev": "nodemon index.js",
+    "migrate": "node scripts/migrate.js",
+    "api-docs": "node scripts/generate-docs.js",
+    "test:unit": "jest",
+    "test:integration": "newman run fleet-postman-collection.json"
+  },
+  "author": "Orbi",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.24.5",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2",
+    "newman": "^6.2.3",
+    "nodemon": "^3.1.14",
+    "swagger-jsdoc": "^6.2.8"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "resetMocks": true,
+    "setupFilesAfterEnv": [
+      "<rootDir>/tests/setup.js"
+    ]
+  }
+}

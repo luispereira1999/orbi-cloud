@@ -1,0 +1,82 @@
+/**
+ * Testes unitários da documentação OpenAPI ('public/swagger/swagger.json').
+ *
+ * Confirmam que a documentação gerada com 'npm run api-docs' tem exatamente as rotas do Express.
+ * Se falharem depois de mudar uma rota, falta o comentário '@openapi' ou correr outra vez o 'npm run api-docs'.
+ *
+ * @updatedAt  24-10-2026
+ */
+
+
+const swaggerDocument = require('../public/swagger/swagger.json');
+
+
+// cada ficheiro de rotas com o prefixo do 'app.js'
+// (a rota de estado, 'GET /api', está documentada com o endereço do gateway: '/api/status/fleet')
+const routers = [
+   { prefix: '/api/status/fleet', router: require('../routes/default-route') },
+   { prefix: '/api/vehicles', router: require('../routes/vehicle-route') },
+   { prefix: '/api/zones', router: require('../routes/zone-route') }
+];
+
+
+/**
+ * Obter as rotas do Express no formato da documentação (ex: 'post /api/vehicles/{vehicleId}/telemetry').
+ *
+ * @return  Array: lista de rotas, ordenada
+ */
+const getExpressRoutes = () => {
+   const routes = [];
+
+   for (const { prefix, router } of routers) {
+      for (const layer of router.stack.filter(layer => layer.route)) {
+         const path = (prefix + layer.route.path).replace(/\/$/, '').replace(/:(\w+)/g, '{$1}');
+         for (const method of Object.keys(layer.route.methods))
+            routes.push(`${method} ${path}`);
+      }
+   }
+
+   return routes.sort();
+};
+
+
+/**
+ * Obter as rotas da documentação (ex: 'post /api/vehicles/{vehicleId}/telemetry').
+ *
+ * @return  Array: lista de rotas, ordenada
+ */
+const getDocumentedRoutes = () => {
+   const methods = ['get', 'post', 'put', 'patch', 'delete'];
+
+   return Object.entries(swaggerDocument.paths)
+      .flatMap(([path, operations]) => Object.keys(operations).filter(key => methods.includes(key)).map(method => `${method} ${path}`))
+      .sort();
+};
+
+
+describe('documentação OpenAPI', () => {
+   test('tem todas as rotas do Express, e só essas', () => {
+      expect(getDocumentedRoutes()).toEqual(getExpressRoutes());
+   });
+
+   test('tem as 14 rotas da Frota', () => {
+      expect(getDocumentedRoutes()).toHaveLength(14);
+   });
+
+   test('as rotas com token documentam o 401 e o 403 com os componentes partilhados', () => {
+      for (const operations of Object.values(swaggerDocument.paths)) {
+         for (const operation of Object.values(operations).filter(operation => operation.security)) {
+            expect(operation.responses['401']).toEqual({ $ref: '#/components/responses/Unauthorized' });
+            expect(operation.responses['403']).toEqual({ $ref: '#/components/responses/Forbidden' });
+         }
+      }
+   });
+
+   test('só a rota de estado é pública', () => {
+      const publicRoutes = Object.entries(swaggerDocument.paths)
+         .filter(([, operations]) => Object.values(operations).some(operation => operation.responses && !operation.security))
+         .map(([path]) => path);
+
+      expect(publicRoutes).toEqual(['/api/status/fleet']);
+   });
+});

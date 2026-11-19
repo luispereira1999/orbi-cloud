@@ -1,0 +1,568 @@
+{
+   "info": {
+      "name": "Orbi - API Gateway",
+      "description": "Pedidos e testes do API Gateway: rotas públicas, validação do token e verificação da conta na Autenticação. Corre no Postman (Run collection) ou no terminal com 'npm run test:integration' (Newman), com o gateway e a Autenticação ligados. Cada execução regista um utilizador novo, com um email único terminado em '@orbi.test', que no fim fica removido. Os pedidos de administrador usam o administrador criado no arranque da Autenticação (ADMIN_EMAIL e ADMIN_PASSWORD do docker-compose.yml, iguais às variáveis 'adminEmail' e 'adminPassword').",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+   },
+   "event": [
+      {
+         "listen": "test",
+         "script": {
+            "exec": [
+               "// corre depois de todos os pedidos: todas as respostas têm o mesmo formato (exceto o ficheiro da documentação)",
+               "if (pm.request.url.getPath() !== '/api-docs/swagger.json') {",
+               "   pm.test('Formato da resposta { status, success, message }', () => {",
+               "      const body = pm.response.json();",
+               "      pm.expect(body.status).to.eql(pm.response.code);",
+               "      pm.expect(body.success).to.eql(pm.response.code < 400);",
+               "      pm.expect(body.message).to.be.a('string');",
+               "   });",
+               "}"
+            ]
+         }
+      }
+   ],
+   "variable": [
+      { "key": "baseUrl", "value": "http://localhost:3000" },
+      { "key": "password", "value": "Orbi2026!" },
+      { "key": "adminEmail", "value": "admin@orbi.test" },
+      { "key": "adminPassword", "value": "Orbi2026!" },
+      { "key": "adminToken", "value": "" },
+      { "key": "email", "value": "" },
+      { "key": "token", "value": "" },
+      { "key": "userId", "value": "" },
+      { "key": "newToken", "value": "" }
+   ],
+   "item": [
+      {
+         "name": "Rotas públicas",
+         "item": [
+            {
+               "name": "Gateway online",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 sem token', () => pm.response.to.have.status(200));",
+                           "pm.test('Diz que o gateway está online', () => pm.expect(pm.response.json().message).to.eql('O gateway está online!'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api"
+               }
+            },
+            {
+               "name": "Estado da Autenticação",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 sem token', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/status/auth"
+               }
+            },
+            {
+               "name": "Estado de um serviço que não existe",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                           "pm.test('Diz que a rota não existe', () => pm.expect(pm.response.json().message).to.eql('Rota não encontrada.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/status/inexistente"
+               }
+            },
+            {
+               "name": "Estado da Autenticação com POST (só aceita GET)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "POST",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/status/auth"
+               }
+            },
+            {
+               "name": "Documentação OpenAPI",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 sem token', () => pm.response.to.have.status(200));",
+                           "pm.test('É um documento OpenAPI 3', () => pm.expect(pm.response.json().openapi).to.match(/^3\\./));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api-docs/swagger.json"
+               }
+            },
+            {
+               "name": "Rota inexistente sem token (404 e não 401)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "// o gateway só pede o token aos pedidos que vai encaminhar",
+                           "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                           "pm.test('Diz que a rota não existe', () => pm.expect(pm.response.json().message).to.eql('Rota não encontrada.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/authors"
+               }
+            },
+            {
+               "name": "Chaves públicas não são encaminhadas (rota interna)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/internal/jwks.json"
+               }
+            }
+         ]
+      },
+      {
+         "name": "Validação do token",
+         "item": [
+            {
+               "name": "Login como administrador",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 sem token (rota pública)', () => pm.response.to.have.status(200));",
+                           "pm.collectionVariables.set('adminToken', pm.response.json().token);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "POST",
+                  "header": [
+                     { "key": "Content-Type", "value": "application/json" }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/auth/login"
+               }
+            },
+            {
+               "name": "Pedido protegido com token válido",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('Chega à Autenticação (devolve o administrador)', () => pm.expect(pm.response.json().data[0].role).to.eql('admin'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+                  "method": "GET",
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Pedido protegido sem token",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                           "pm.test('Diz que o token não foi enviado', () => pm.expect(pm.response.json().message).to.eql('O token não foi enviado.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Pedido protegido com outro tipo de autenticação (Basic)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                           "pm.test('Diz que o token não foi enviado', () => pm.expect(pm.response.json().message).to.eql('O token não foi enviado.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [
+                     { "key": "Authorization", "value": "Basic YWRtaW46YWRtaW4=" }
+                  ],
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Login com GET (só o POST é público)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                           "pm.test('Diz que o token não foi enviado', () => pm.expect(pm.response.json().message).to.eql('O token não foi enviado.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/api/auth/login"
+               }
+            },
+            {
+               "name": "Pedido protegido com token mal formado",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                           "pm.test('Diz que o token é inválido', () => pm.expect(pm.response.json().message).to.eql('O token é inválido.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "abc.def.ghi", "type": "string" }] },
+                  "method": "GET",
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Pedido protegido com token adulterado (role manager)",
+               "event": [
+                  {
+                     "listen": "prerequest",
+                     "script": {
+                        "exec": [
+                           "// muda o perfil dentro do token e mantém a assinatura original",
+                           "const decodeBase64 = require('atob');",
+                           "const encodeBase64 = require('btoa');",
+                           "const [tokenHeader, tokenPayload, tokenSignature] = pm.collectionVariables.get('adminToken').split('.');",
+                           "const tokenContent = JSON.parse(decodeBase64(tokenPayload.replace(/-/g, '+').replace(/_/g, '/')));",
+                           "tokenContent.role = 'manager';",
+                           "const tamperedPayload = encodeBase64(JSON.stringify(tokenContent)).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+                           "pm.collectionVariables.set('tamperedToken', `${tokenHeader}.${tamperedPayload}.${tokenSignature}`);"
+                        ]
+                     }
+                  },
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 401 (a assinatura já não bate certo)', () => pm.response.to.have.status(401));",
+                           "pm.test('Diz que o token é inválido', () => pm.expect(pm.response.json().message).to.eql('O token é inválido.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{tamperedToken}}", "type": "string" }] },
+                  "method": "GET",
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Pedido protegido com um kid que a Autenticação não publica",
+               "event": [
+                  {
+                     "listen": "prerequest",
+                     "script": {
+                        "exec": [
+                           "// muda a etiqueta da chave ('kid') no header do token",
+                           "const decodeBase64 = require('atob');",
+                           "const encodeBase64 = require('btoa');",
+                           "const [tokenHeader, tokenPayload, tokenSignature] = pm.collectionVariables.get('adminToken').split('.');",
+                           "const headerContent = JSON.parse(decodeBase64(tokenHeader.replace(/-/g, '+').replace(/_/g, '/')));",
+                           "headerContent.kid = 'chave-inventada';",
+                           "const otherHeader = encodeBase64(JSON.stringify(headerContent)).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');",
+                           "pm.collectionVariables.set('unknownKeyToken', `${otherHeader}.${tokenPayload}.${tokenSignature}`);"
+                        ]
+                     }
+                  },
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                           "pm.test('Diz que o token é inválido', () => pm.expect(pm.response.json().message).to.eql('O token é inválido.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{unknownKeyToken}}", "type": "string" }] },
+                  "method": "GET",
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            }
+         ]
+      },
+      {
+         "name": "Conta e perfil (verificação na Autenticação)",
+         "item": [
+            {
+               "name": "Registar um cliente de teste",
+               "event": [
+                  {
+                     "listen": "prerequest",
+                     "script": {
+                        "exec": [
+                           "// email diferente em cada execução, para o registo não falhar por email repetido",
+                           "pm.collectionVariables.set('email', `gateway.${Date.now()}@orbi.test`);"
+                        ]
+                     }
+                  },
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 201 sem token (rota pública)', () => pm.response.to.have.status(201));",
+                           "const body = pm.response.json();",
+                           "pm.collectionVariables.set('token', body.token);",
+                           "pm.collectionVariables.set('userId', body.data[0].id);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "POST",
+                  "header": [
+                     { "key": "Content-Type", "value": "application/json" }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"name\": \"Cliente do Gateway\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/auth/signup"
+               }
+            },
+            {
+               "name": "Pedido protegido com o token do cliente",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+                  "method": "GET",
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Administrador muda o cliente para gestor",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('O perfil passou a gestor', () => pm.expect(pm.response.json().data[0].role).to.eql('manager'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+                  "method": "PATCH",
+                  "header": [
+                     { "key": "Content-Type", "value": "application/json" }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"role\": \"manager\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/users/{{userId}}/role"
+               }
+            },
+            {
+               "name": "Token antigo depois de mudar o perfil (o perfil do token já não é o atual)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "// a Autenticação sozinha aceitaria este token (usa o perfil da base de dados): quem o recusa é o gateway",
+                           "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                           "pm.test('Diz que a sessão já não é válida', () => pm.expect(pm.response.json().message).to.eql('A sessão já não é válida.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+                  "method": "GET",
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Login de novo, já como gestor",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                           "pm.test('O token novo tem o perfil de gestor', () => pm.expect(pm.response.json().data[0].role).to.eql('manager'));",
+                           "pm.collectionVariables.set('newToken', pm.response.json().token);"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "noauth" },
+                  "method": "POST",
+                  "header": [
+                     { "key": "Content-Type", "value": "application/json" }
+                  ],
+                  "body": {
+                     "mode": "raw",
+                     "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+                  },
+                  "url": "{{baseUrl}}/api/auth/login"
+               }
+            },
+            {
+               "name": "Pedido protegido com o token novo",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{newToken}}", "type": "string" }] },
+                  "method": "GET",
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            },
+            {
+               "name": "Administrador remove o utilizador de teste",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+                  "method": "DELETE",
+                  "url": "{{baseUrl}}/api/users/{{userId}}"
+               }
+            },
+            {
+               "name": "Token de um utilizador removido (ainda não expirou)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                           "pm.test('Diz que a sessão já não é válida', () => pm.expect(pm.response.json().message).to.eql('A sessão já não é válida.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{newToken}}", "type": "string" }] },
+                  "method": "GET",
+                  "url": "{{baseUrl}}/api/users/me"
+               }
+            }
+         ]
+      }
+   ]
+}

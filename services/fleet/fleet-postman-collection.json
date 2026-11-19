@@ -1,0 +1,2292 @@
+{
+  "info": {
+    "name": "Orbi - Frota",
+    "description": "Pedidos e testes do microsserviço de Frota, feitos através do gateway. Corre no Postman (Run collection) ou no terminal com 'npm run test:integration' (Newman), com o sistema ligado ('docker compose up -d --build'). Cada execução cria um gestor e um cliente de teste (emails únicos terminados em '@orbi.test'), uma zona de teste no mar (as zonas não se removem) e duas bicicletas com códigos ao acaso, e no fim retira as bicicletas e remove os utilizadores. Os pedidos de administrador usam o administrador criado no arranque da Autenticação (ADMIN_EMAIL e ADMIN_PASSWORD do docker-compose.yml, iguais às variáveis 'adminEmail' e 'adminPassword'). Fica de fora: a telemetria com o token de uma bicicleta (ainda não é emitido) e as rotas internas (o gateway não as encaminha).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "exec": [
+          "// corre depois de todos os pedidos: todas as respostas têm o mesmo formato",
+          "pm.test('Formato da resposta { status, success, message }', () => {",
+          "   const body = pm.response.json();",
+          "   pm.expect(body.status).to.eql(pm.response.code);",
+          "   pm.expect(body.success).to.eql(pm.response.code < 400);",
+          "   pm.expect(body.message).to.be.a('string');",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Estado",
+      "item": [
+        {
+          "name": "Frota online",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A API está online e ligada à base de dados!', () => pm.expect(pm.response.json().message).to.include('A API está online e ligada à base de dados!'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/status/fleet"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preparar (tokens de admin, gestor e cliente)",
+      "item": [
+        {
+          "name": "Login como administrador",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// valores diferentes em cada execução: emails, nome da zona e códigos das bicicletas são únicos",
+                  "const suffix = Date.now();",
+                  "pm.collectionVariables.set('suffix', suffix);",
+                  "pm.collectionVariables.set('managerEmail', `gestor.frota.${suffix}@orbi.test`);",
+                  "pm.collectionVariables.set('customerEmail', `cliente.frota.${suffix}@orbi.test`);",
+                  "pm.collectionVariables.set('zoneName', `Zona de teste ${suffix}`);",
+                  "// dois códigos diferentes, ORB-0000 a ORB-9999 (os códigos das bicicletas retiradas continuam ocupados)",
+                  "const first = Math.floor(Math.random() * 9999);",
+                  "const second = (first + 1 + Math.floor(Math.random() * 9998)) % 10000;",
+                  "pm.collectionVariables.set('code1', 'ORB-' + String(first).padStart(4, '0'));",
+                  "pm.collectionVariables.set('code2', 'ORB-' + String(second).padStart(4, '0'));",
+                  "pm.collectionVariables.set('longNote', 'a'.repeat(256));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('adminToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Registar o gestor de teste",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('managerId', pm.response.json().data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Gestor de Teste da Frota\",\n  \"email\": \"{{managerEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/signup"
+          }
+        },
+        {
+          "name": "Mudar o perfil para gestor (administrador)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"manager\"\n}"
+            },
+            "url": "{{baseUrl}}/api/users/{{managerId}}/role"
+          }
+        },
+        {
+          "name": "Login como gestor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "// é preciso um login novo: o token do registo diz 'customer' e o gateway recusa-o depois de o perfil mudar",
+                  "pm.collectionVariables.set('managerToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{managerEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Registar o cliente de teste",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('customerId', pm.response.json().data[0].id);",
+                  "pm.collectionVariables.set('customerToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente de Teste da Frota\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/signup"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Zonas",
+      "description": "As zonas não se removem (decisão da equipa): a zona de teste fica no mar, longe da Madeira, para não interferir com as zonas a sério.",
+      "item": [
+        {
+          "name": "Listar as zonas sem token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/zones"
+          }
+        },
+        {
+          "name": "Listar as zonas (cliente)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Devolve uma lista', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/zones"
+          }
+        },
+        {
+          "name": "Criar uma zona como gestor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mensagem: Não tem permissão para esta operação.', () => pm.expect(pm.response.json().message).to.include('Não tem permissão para esta operação.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{zoneName}}\",\n  \"region\": \"Madeira\",\n  \"boundary\": [\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.505\n    },\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.505\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/zones"
+          }
+        },
+        {
+          "name": "Criar uma zona sem campos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O nome não foi preenchido.', () => pm.expect(pm.response.json().message).to.include('O nome não foi preenchido.'));",
+                  "pm.test('Mensagem: A região não foi preenchida.', () => pm.expect(pm.response.json().message).to.include('A região não foi preenchida.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{baseUrl}}/api/zones"
+          }
+        },
+        {
+          "name": "Criar uma zona com 2 pontos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O contorno deve ter pelo menos 3 pontos.', () => pm.expect(pm.response.json().message).to.include('O contorno deve ter pelo menos 3 pontos.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{zoneName}}\",\n  \"region\": \"Madeira\",\n  \"boundary\": [\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.505\n    },\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.495\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/zones"
+          }
+        },
+        {
+          "name": "Criar uma zona numa região que não existe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: A região não existe.', () => pm.expect(pm.response.json().message).to.include('A região não existe.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{zoneName}}\",\n  \"region\": \"Algarve\",\n  \"boundary\": [\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.505\n    },\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.505\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/zones"
+          }
+        },
+        {
+          "name": "Criar uma zona (válido)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const zone = pm.response.json().data[0];",
+                  "pm.test('Devolve a zona com o nome, a região e o contorno', () => {",
+                  "   pm.expect(zone.id).to.match(/^[0-9a-f-]{36}$/);",
+                  "   pm.expect(zone.name).to.eql(pm.collectionVariables.get('zoneName'));",
+                  "   pm.expect(zone.region).to.eql('Madeira');",
+                  "   pm.expect(zone.boundary).to.have.lengthOf(4);",
+                  "});",
+                  "pm.collectionVariables.set('zoneId', zone.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{zoneName}}\",\n  \"region\": \"madeira\",\n  \"boundary\": [\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.505\n    },\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.505\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/zones"
+          }
+        },
+        {
+          "name": "Criar uma zona com nome repetido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem: Já existe uma zona com este nome.', () => pm.expect(pm.response.json().message).to.include('Já existe uma zona com este nome.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{zoneName}}\",\n  \"region\": \"Madeira\",\n  \"boundary\": [\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.505\n    },\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.505\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/zones"
+          }
+        },
+        {
+          "name": "Alterar uma zona com ID inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O ID da zona não é válido.', () => pm.expect(pm.response.json().message).to.include('O ID da zona não é válido.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{zoneName}}\",\n  \"region\": \"Madeira\",\n  \"boundary\": [\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.505\n    },\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.505\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/zones/123"
+          }
+        },
+        {
+          "name": "Alterar uma zona que não existe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem: A zona não existe.', () => pm.expect(pm.response.json().message).to.include('A zona não existe.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{zoneName}}\",\n  \"region\": \"Madeira\",\n  \"boundary\": [\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.505\n    },\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.505\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/zones/00000000-0000-4000-8000-000000000000"
+          }
+        },
+        {
+          "name": "Alterar uma zona (válido)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Devolve o nome novo', () => pm.expect(pm.response.json().data[0].name).to.eql(pm.collectionVariables.get('zoneName') + ' (alterada)'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{zoneName}} (alterada)\",\n  \"region\": \"Madeira\",\n  \"boundary\": [\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.505\n    },\n    {\n      \"latitude\": 33.505,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.495\n    },\n    {\n      \"latitude\": 33.495,\n      \"longitude\": -17.505\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/zones/{{zoneId}}"
+          }
+        },
+        {
+          "name": "A zona alterada aparece na lista",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('A lista tem a zona de teste', () => pm.expect(pm.response.json().data.map(zone => zone.id)).to.include(pm.collectionVariables.get('zoneId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/zones"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inventário",
+      "item": [
+        {
+          "name": "Listar a frota sem token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Mensagem: O token não foi enviado.', () => pm.expect(pm.response.json().message).to.include('O token não foi enviado.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Listar a frota com token inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{invalidToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Listar a frota como administrador (só o gestor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mensagem: Não tem permissão para esta operação.', () => pm.expect(pm.response.json().message).to.include('Não tem permissão para esta operação.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Listar a frota como cliente (só o gestor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Adicionar uma bicicleta sem código",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Adicionar uma bicicleta com o formato errado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O código deve ter o formato ORB-0000', () => pm.expect(pm.response.json().message).to.include('O código deve ter o formato ORB-0000'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ORB-1\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Adicionar uma bicicleta (código em minúsculas e com espaços)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "pm.collectionVariables.set('code1Messy', '  ' + pm.collectionVariables.get('code1').toLowerCase() + ' ');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const vehicle = pm.response.json().data[0];",
+                  "pm.test('Guarda o código sem espaços e em maiúsculas', () => pm.expect(vehicle.code).to.eql(pm.collectionVariables.get('code1')));",
+                  "pm.test('Fica disponível, sem bateria nem localização', () => {",
+                  "   pm.expect(vehicle.status).to.eql('available');",
+                  "   pm.expect(vehicle.battery).to.eql(null);",
+                  "   pm.expect(vehicle.latitude).to.eql(null);",
+                  "   pm.expect(vehicle.longitude).to.eql(null);",
+                  "});",
+                  "pm.test('Tem só os campos da bicicleta', () => pm.expect(vehicle).to.have.all.keys(['id', 'code', 'status', 'battery', 'latitude', 'longitude', 'createdAt', 'updatedAt']));",
+                  "pm.collectionVariables.set('vehicleId', vehicle.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{code1Messy}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Adicionar uma bicicleta com código repetido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem: Já existe uma bicicleta com este código.', () => pm.expect(pm.response.json().message).to.include('Já existe uma bicicleta com este código.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{code1}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Adicionar uma segunda bicicleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('vehicleId2', pm.response.json().data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{code2}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Listar a frota (gestor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const vehicles = pm.response.json().data;",
+                  "const vehicle = vehicles.find(item => item.id === pm.collectionVariables.get('vehicleId'));",
+                  "pm.test('Tem a bicicleta nova, sem sinalização (ainda sem telemetria)', () => {",
+                  "   pm.expect(vehicle).to.be.an('object');",
+                  "   pm.expect(vehicle.flagReasons).to.eql([]);",
+                  "});",
+                  "pm.test('Está ordenada pelo código', () => {",
+                  "   const codes = vehicles.map(item => item.code);",
+                  "   pm.expect(codes).to.eql([...codes].sort());",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Ver uma bicicleta com ID inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O ID da bicicleta não é válido.', () => pm.expect(pm.response.json().message).to.include('O ID da bicicleta não é válido.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/123"
+          }
+        },
+        {
+          "name": "Ver uma bicicleta que não existe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem: A bicicleta não existe.', () => pm.expect(pm.response.json().message).to.include('A bicicleta não existe.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/00000000-0000-4000-8000-000000000000"
+          }
+        },
+        {
+          "name": "Ver uma bicicleta (cliente, depois de ler o QR)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Devolve a bicicleta', () => pm.expect(pm.response.json().data[0].id).to.eql(pm.collectionVariables.get('vehicleId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        },
+        {
+          "name": "Alterar o código para o de outra bicicleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem: Já existe uma bicicleta com este código.', () => pm.expect(pm.response.json().message).to.include('Já existe uma bicicleta com este código.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{code2}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        },
+        {
+          "name": "Alterar o código de uma bicicleta que não existe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{code1}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/00000000-0000-4000-8000-000000000000"
+          }
+        },
+        {
+          "name": "Alterar o código (válido, o mesmo código)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mantém o código', () => pm.expect(pm.response.json().data[0].code).to.eql(pm.collectionVariables.get('code1')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{code1}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Telemetria",
+      "description": "O pedido válido precisa do token da própria bicicleta (perfil vehicle), que a Autenticação ainda não emite e o gateway ainda não aceita.",
+      "item": [
+        {
+          "name": "Enviar telemetria sem token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"battery\": 80,\n  \"latitude\": 33.5,\n  \"longitude\": -17.5\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/telemetry"
+          }
+        },
+        {
+          "name": "Enviar telemetria com token de gestor (só a própria bicicleta)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mensagem: Não tem permissão para esta operação.', () => pm.expect(pm.response.json().message).to.include('Não tem permissão para esta operação.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"battery\": 80,\n  \"latitude\": 33.5,\n  \"longitude\": -17.5\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/telemetry"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bicicletas disponíveis (cliente)",
+      "item": [
+        {
+          "name": "Disponíveis sem parâmetros",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/available"
+          }
+        },
+        {
+          "name": "Disponíveis com raio acima do máximo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O raio (radius) deve ser um número de metros maior do que 0 e até 10000.', () => pm.expect(pm.response.json().message).to.include('O raio (radius) deve ser um número de metros maior do que 0 e até 10000.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/available?lat=33.5&lng=-17.5&radius=20000"
+          }
+        },
+        {
+          "name": "Disponíveis como gestor (só o cliente)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/available?lat=33.5&lng=-17.5&radius=1000"
+          }
+        },
+        {
+          "name": "Disponíveis (bicicleta sem telemetria não aparece)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('A bicicleta sem bateria nem localização não aparece', () => pm.expect(pm.response.json().data.map(item => item.id)).to.not.include(pm.collectionVariables.get('vehicleId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/available?lat=33.5&lng=-17.5&radius=1000"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Intervenções",
+      "item": [
+        {
+          "name": "Abrir uma intervenção como cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"charging\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+          }
+        },
+        {
+          "name": "Abrir uma intervenção sem tipo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O tipo não foi preenchido.', () => pm.expect(pm.response.json().message).to.include('O tipo não foi preenchido.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+          }
+        },
+        {
+          "name": "Abrir uma intervenção com um tipo que não existe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O tipo tem de ser um destes: charging, repair, repositioning.', () => pm.expect(pm.response.json().message).to.include('O tipo tem de ser um destes: charging, repair, repositioning.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"washing\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+          }
+        },
+        {
+          "name": "Abrir uma intervenção com nota demasiado longa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: A nota deve ter no máximo 255 caracteres.', () => pm.expect(pm.response.json().message).to.include('A nota deve ter no máximo 255 caracteres.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"charging\",\n  \"note\": \"{{longNote}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+          }
+        },
+        {
+          "name": "Abrir uma intervenção numa bicicleta que não existe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem: A bicicleta não existe.', () => pm.expect(pm.response.json().message).to.include('A bicicleta não existe.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"charging\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/00000000-0000-4000-8000-000000000000/interventions"
+          }
+        },
+        {
+          "name": "Abrir uma intervenção (válido)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const intervention = pm.response.json().data[0];",
+                  "pm.test('Fica aberta, com o tipo, a nota sem espaços e o gestor', () => {",
+                  "   pm.expect(intervention.type).to.eql('repair');",
+                  "   pm.expect(intervention.note).to.eql('Travão traseiro solto');",
+                  "   pm.expect(intervention.managerId).to.eql(pm.collectionVariables.get('managerId'));",
+                  "   pm.expect(intervention.closedAt).to.eql(null);",
+                  "});",
+                  "pm.collectionVariables.set('interventionId', intervention.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"repair\",\n  \"note\": \"  Travão traseiro solto  \"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+          }
+        },
+        {
+          "name": "A bicicleta fica fora de serviço",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado out_of_service', () => pm.expect(pm.response.json().data[0].status).to.eql('out_of_service'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        },
+        {
+          "name": "Abrir outra intervenção na mesma bicicleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem: Esta bicicleta já tem uma intervenção aberta.', () => pm.expect(pm.response.json().message).to.include('Esta bicicleta já tem uma intervenção aberta.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"charging\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+          }
+        },
+        {
+          "name": "Retirar a bicicleta com a intervenção aberta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem: Esta bicicleta tem uma intervenção aberta.', () => pm.expect(pm.response.json().message).to.include('Esta bicicleta tem uma intervenção aberta.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        },
+        {
+          "name": "Listar as intervenções da bicicleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Tem a intervenção aberta', () => pm.expect(pm.response.json().data[0].id).to.eql(pm.collectionVariables.get('interventionId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions"
+          }
+        },
+        {
+          "name": "Listar as intervenções de uma bicicleta sem nenhuma",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Lista vazia', () => pm.expect(pm.response.json().data).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId2}}/interventions"
+          }
+        },
+        {
+          "name": "Fechar com ID da intervenção inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O ID da intervenção não é válido.', () => pm.expect(pm.response.json().message).to.include('O ID da intervenção não é válido.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions/123/close"
+          }
+        },
+        {
+          "name": "Fechar a intervenção pela bicicleta errada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem: A intervenção não existe.', () => pm.expect(pm.response.json().message).to.include('A intervenção não existe.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId2}}/interventions/{{interventionId}}/close"
+          }
+        },
+        {
+          "name": "Fechar a intervenção (válido)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Tem a data de fecho', () => pm.expect(pm.response.json().data[0].closedAt).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions/{{interventionId}}/close"
+          }
+        },
+        {
+          "name": "Fechar a intervenção de novo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mensagem: Esta intervenção já está fechada.', () => pm.expect(pm.response.json().message).to.include('Esta intervenção já está fechada.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/interventions/{{interventionId}}/close"
+          }
+        },
+        {
+          "name": "A bicicleta volta a ficar disponível",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Estado available', () => pm.expect(pm.response.json().data[0].status).to.eql('available'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rotas internas e inexistentes",
+      "item": [
+        {
+          "name": "Rotas internas não passam pelo gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/internal/vehicles/count"
+          }
+        },
+        {
+          "name": "Rota inexistente na Frota",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mensagem: Rota não encontrada.', () => pm.expect(pm.response.json().message).to.include('Rota não encontrada.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}/nao-existe"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Limpar os dados de teste",
+      "description": "Retira as bicicletas e remove os utilizadores de teste pela API (soft delete). A zona de teste fica, porque as zonas não se removem.",
+      "item": [
+        {
+          "name": "Retirar a bicicleta (válido)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: Bicicleta retirada do inventário com sucesso!', () => pm.expect(pm.response.json().message).to.include('Bicicleta retirada do inventário com sucesso!'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        },
+        {
+          "name": "A bicicleta retirada deixa de aparecer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        },
+        {
+          "name": "Retirar de novo a bicicleta retirada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId}}"
+          }
+        },
+        {
+          "name": "O código da bicicleta retirada continua ocupado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{code1}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/vehicles"
+          }
+        },
+        {
+          "name": "Retirar a segunda bicicleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/vehicles/{{vehicleId2}}"
+          }
+        },
+        {
+          "name": "Remover o cliente de teste (administrador)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/users/{{customerId}}"
+          }
+        },
+        {
+          "name": "Remover o gestor de teste (administrador)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/users/{{managerId}}"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "password",
+      "value": "Orbi2026!"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@orbi.test"
+    },
+    {
+      "key": "adminPassword",
+      "value": "Orbi2026!"
+    },
+    {
+      "key": "invalidToken",
+      "value": "isto-nao-e-um-token"
+    },
+    {
+      "key": "suffix",
+      "value": ""
+    },
+    {
+      "key": "managerEmail",
+      "value": ""
+    },
+    {
+      "key": "customerEmail",
+      "value": ""
+    },
+    {
+      "key": "zoneName",
+      "value": ""
+    },
+    {
+      "key": "code1",
+      "value": ""
+    },
+    {
+      "key": "code1Messy",
+      "value": ""
+    },
+    {
+      "key": "code2",
+      "value": ""
+    },
+    {
+      "key": "longNote",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "managerToken",
+      "value": ""
+    },
+    {
+      "key": "customerToken",
+      "value": ""
+    },
+    {
+      "key": "managerId",
+      "value": ""
+    },
+    {
+      "key": "customerId",
+      "value": ""
+    },
+    {
+      "key": "zoneId",
+      "value": ""
+    },
+    {
+      "key": "vehicleId",
+      "value": ""
+    },
+    {
+      "key": "vehicleId2",
+      "value": ""
+    },
+    {
+      "key": "interventionId",
+      "value": ""
+    }
+  ]
+}
