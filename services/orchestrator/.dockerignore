@@ -1,0 +1,15 @@
+# ficheiros que não entram na imagem
+
+# os pacotes são instalados dentro da imagem (só os de produção, e compilados para o Linux da imagem)
+node_modules/
+
+# os segredos nunca ficam dentro da imagem: no Kubernetes chegam pelos ConfigMaps e Secrets
+# (o '.env.example' também fica de fora, porque só serve para quem programa)
+.env
+.env.example
+
+# não são precisos para correr a API
+tests/
+Dockerfile
+.dockerignore
+.gitignore

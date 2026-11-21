@@ -1,6 +1,6 @@
 {
    "collection": "Orbi - Testes de sistema",
-   "date": "2026-11-19T22:13:15.145Z",
+   "date": "2026-11-21T02:28:25.480Z",
    "requests": {
       "total": 36,
       "failed": 0
@@ -9,7 +9,7 @@
       "total": 97,
       "failed": 0
    },
-   "durationMs": 3825,
+   "durationMs": 4531,
    "executions": [
       {
          "request": "Gateway online",
@@ -37,7 +37,7 @@
          "method": "GET",
          "url": "/api/status/auth",
          "status": 200,
-         "responseTime": 7,
+         "responseTime": 11,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -58,7 +58,7 @@
          "method": "GET",
          "url": "/api/status/fleet",
          "status": 200,
-         "responseTime": 6,
+         "responseTime": 13,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -79,7 +79,7 @@
          "method": "POST",
          "url": "/api/auth/login",
          "status": 200,
-         "responseTime": 79,
+         "responseTime": 77,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -100,7 +100,7 @@
          "method": "POST",
          "url": "/api/auth/signup",
          "status": 201,
-         "responseTime": 85,
+         "responseTime": 73,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -121,7 +121,7 @@
          "method": "POST",
          "url": "/api/auth/signup",
          "status": 201,
-         "responseTime": 84,
+         "responseTime": 72,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -138,7 +138,7 @@
          "method": "POST",
          "url": "/api/vehicles",
          "status": 403,
-         "responseTime": 13,
+         "responseTime": 12,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -157,9 +157,9 @@
       {
          "request": "Tornar a conta gestor (administrador)",
          "method": "PATCH",
-         "url": "/api/users/57e9f9e7-c7be-4ec6-a2f4-5569b89470b6/role",
+         "url": "/api/users/41753d72-88df-459d-bf8a-008c0c55facd/role",
          "status": 200,
-         "responseTime": 16,
+         "responseTime": 13,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -180,7 +180,7 @@
          "method": "POST",
          "url": "/api/auth/login",
          "status": 200,
-         "responseTime": 92,
+         "responseTime": 67,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -201,7 +201,7 @@
          "method": "GET",
          "url": "/api/users",
          "status": 200,
-         "responseTime": 10,
+         "responseTime": 9,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -222,7 +222,7 @@
          "method": "GET",
          "url": "/api/zones",
          "status": 200,
-         "responseTime": 10,
+         "responseTime": 9,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -239,7 +239,7 @@
          "method": "POST",
          "url": "/api/vehicles",
          "status": 201,
-         "responseTime": 16,
+         "responseTime": 17,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -258,9 +258,9 @@
       {
          "request": "Telemetria com o token do gestor",
          "method": "POST",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/telemetry",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/telemetry",
          "status": 403,
-         "responseTime": 9,
+         "responseTime": 13,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -275,9 +275,9 @@
       {
          "request": "Telemetria da bicicleta (token da bicicleta)",
          "method": "POST",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/telemetry",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/telemetry",
          "status": 200,
-         "responseTime": 12,
+         "responseTime": 20,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -294,7 +294,7 @@
          "method": "GET",
          "url": "/api/zones",
          "status": 403,
-         "responseTime": 4,
+         "responseTime": 6,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -315,7 +315,7 @@
          "method": "GET",
          "url": "/api/vehicles/available",
          "status": 200,
-         "responseTime": 10,
+         "responseTime": 15,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -336,7 +336,7 @@
          "method": "GET",
          "url": "/api/vehicles",
          "status": 200,
-         "responseTime": 11,
+         "responseTime": 15,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -355,9 +355,9 @@
       {
          "request": "Telemetria com pouca bateria",
          "method": "POST",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/telemetry",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/telemetry",
          "status": 200,
-         "responseTime": 15,
+         "responseTime": 18,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -374,7 +374,7 @@
          "method": "GET",
          "url": "/api/vehicles/available",
          "status": 200,
-         "responseTime": 9,
+         "responseTime": 15,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -395,7 +395,7 @@
          "method": "GET",
          "url": "/api/vehicles",
          "status": 200,
-         "responseTime": 14,
+         "responseTime": 10,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -414,9 +414,9 @@
       {
          "request": "O cliente não pode abrir intervenções",
          "method": "POST",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/interventions",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/interventions",
          "status": 403,
-         "responseTime": 12,
+         "responseTime": 9,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -431,9 +431,9 @@
       {
          "request": "Abrir uma intervenção de carregamento (gestor)",
          "method": "POST",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/interventions",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/interventions",
          "status": 201,
-         "responseTime": 31,
+         "responseTime": 17,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -452,9 +452,9 @@
       {
          "request": "A bicicleta fica fora de serviço",
          "method": "GET",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2",
          "status": 200,
-         "responseTime": 15,
+         "responseTime": 14,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -473,9 +473,9 @@
       {
          "request": "Não se retira uma bicicleta com uma intervenção aberta",
          "method": "DELETE",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2",
          "status": 409,
-         "responseTime": 12,
+         "responseTime": 15,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -494,9 +494,9 @@
       {
          "request": "Telemetria depois de carregar",
          "method": "POST",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/telemetry",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/telemetry",
          "status": 200,
-         "responseTime": 15,
+         "responseTime": 18,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -513,7 +513,7 @@
          "method": "GET",
          "url": "/api/vehicles/available",
          "status": 200,
-         "responseTime": 13,
+         "responseTime": 16,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -532,9 +532,9 @@
       {
          "request": "Fechar a intervenção (gestor)",
          "method": "POST",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/interventions/1b195416-2bfc-4cc7-88e2-19527dc6805a/close",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/interventions/037f5e59-3243-48f2-bdf7-0ab11fe9939d/close",
          "status": 200,
-         "responseTime": 19,
+         "responseTime": 23,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -553,9 +553,9 @@
       {
          "request": "Fechar a mesma intervenção outra vez",
          "method": "POST",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/interventions/1b195416-2bfc-4cc7-88e2-19527dc6805a/close",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/interventions/037f5e59-3243-48f2-bdf7-0ab11fe9939d/close",
          "status": 409,
-         "responseTime": 9,
+         "responseTime": 14,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -574,9 +574,9 @@
       {
          "request": "Ver o histórico de intervenções (gestor)",
          "method": "GET",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6/interventions",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2/interventions",
          "status": 200,
-         "responseTime": 11,
+         "responseTime": 14,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -597,7 +597,7 @@
          "method": "GET",
          "url": "/api/vehicles/available",
          "status": 200,
-         "responseTime": 10,
+         "responseTime": 13,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -618,7 +618,7 @@
          "method": "GET",
          "url": "/api/vehicles",
          "status": 200,
-         "responseTime": 10,
+         "responseTime": 14,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -637,9 +637,9 @@
       {
          "request": "Retirar a bicicleta (gestor)",
          "method": "DELETE",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2",
          "status": 200,
-         "responseTime": 14,
+         "responseTime": 24,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -654,9 +654,9 @@
       {
          "request": "A bicicleta retirada já não existe",
          "method": "GET",
-         "url": "/api/vehicles/10ffeaa9-12fb-4029-855a-eabbb77675c6",
+         "url": "/api/vehicles/3d4acdcb-f91e-43ad-b10d-fda407a59fc2",
          "status": 404,
-         "responseTime": 11,
+         "responseTime": 13,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -673,7 +673,7 @@
          "method": "DELETE",
          "url": "/api/users/me",
          "status": 200,
-         "responseTime": 14,
+         "responseTime": 21,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -690,7 +690,7 @@
          "method": "GET",
          "url": "/api/users/me",
          "status": 401,
-         "responseTime": 10,
+         "responseTime": 11,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",
@@ -709,9 +709,9 @@
       {
          "request": "Remover o gestor (administrador)",
          "method": "DELETE",
-         "url": "/api/users/57e9f9e7-c7be-4ec6-a2f4-5569b89470b6",
+         "url": "/api/users/41753d72-88df-459d-bf8a-008c0c55facd",
          "status": 200,
-         "responseTime": 26,
+         "responseTime": 22,
          "assertions": [
             {
                "name": "Formato da resposta { status, success, message }",

@@ -1,0 +1,125 @@
+{
+   "openapi": "3.0.3",
+   "info": {
+      "title": "Orbi - Orquestrador",
+      "version": "1.0.0",
+      "description": "Traduz instruções em texto para alterações ao cluster Kubernetes, com um modelo de linguagem, e valida-as com regras de segurança antes de as aplicar. Só para o administrador."
+   },
+   "servers": [
+      {
+         "url": "http://localhost:3000",
+         "description": "API Gateway"
+      }
+   ],
+   "tags": [
+      {
+         "name": "Orquestrador",
+         "description": "Microsserviço Orquestrador"
+      },
+      {
+         "name": "Saúde",
+         "description": "Verificações de saúde do Kubernetes (só no serviço, não passam pelo gateway)"
+      }
+   ],
+   "components": {
+      "securitySchemes": {
+         "bearerAuth": {
+            "type": "http",
+            "scheme": "bearer",
+            "bearerFormat": "JWT"
+         }
+      },
+      "schemas": {
+         "FailureResponse": {
+            "type": "object",
+            "properties": {
+               "status": {
+                  "type": "integer",
+                  "example": 400
+               },
+               "success": {
+                  "type": "boolean",
+                  "example": false
+               },
+               "message": {
+                  "type": "string"
+               }
+            }
+         }
+      }
+   },
+   "paths": {
+      "/api/status/orchestrator": {
+         "get": {
+            "tags": [
+               "Orquestrador"
+            ],
+            "summary": "Estado do serviço",
+            "description": "Confirma que o serviço está online. No serviço, a rota é 'GET /api'; o gateway troca o caminho.",
+            "responses": {
+               "200": {
+                  "description": "O serviço está online.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "A API está online!",
+                           "data": []
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      },
+      "/health/live": {
+         "get": {
+            "tags": [
+               "Saúde"
+            ],
+            "summary": "O serviço está a correr (liveness)",
+            "description": "Usada pelo Kubernetes, diretamente na porta do serviço (não passa pelo gateway). Se falhar, o Kubernetes reinicia o container. Responde sempre 200.",
+            "responses": {
+               "200": {
+                  "description": "O serviço está a correr.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "O serviço está a correr.",
+                           "data": []
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      },
+      "/health/ready": {
+         "get": {
+            "tags": [
+               "Saúde"
+            ],
+            "summary": "O serviço está pronto (readiness)",
+            "description": "Usada pelo Kubernetes, diretamente na porta do serviço (não passa pelo gateway). Se falhar, o Kubernetes deixa de lhe enviar pedidos. Responde sempre 200, porque o Orquestrador não tem base de dados.",
+            "responses": {
+               "200": {
+                  "description": "O serviço está pronto para receber pedidos.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "O serviço está pronto para receber pedidos.",
+                           "data": []
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      }
+   }
+}
