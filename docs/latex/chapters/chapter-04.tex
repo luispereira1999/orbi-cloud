@@ -2,7 +2,7 @@
 % ---- 4 Refatorização Cloud-Native ----
 % ----
 \chapter{Refatorização Cloud-Native}\label{sec:refatorizacao}
-Este capítulo descreve as alterações que serão feitas aos microsserviços para seguirem os princípios \textit{cloud-native} apresentados no capítulo 2. As regras de negócio e as rotas da API já existentes não vão mudar: vai mudar a forma como cada componente é construído, configurado e executado. O \textit{Docker Compose} continuará a servir para programar no computador local.
+Este capítulo descreve as alterações que serão feitas aos microsserviços para seguirem os princípios \textit{cloud-native} apresentados no capítulo~\ref{sec:enquadramento}. As regras de negócio e as rotas da API já existentes não vão mudar: vai mudar a forma como cada componente é construído, configurado e executado. O \textit{Docker Compose} continuará a servir para programar no computador local.
 
 \section{Containerização Otimizada}\label{sec:containerizacao}
 Hoje, cada componente tem um \textit{Dockerfile} com uma única etapa, que parte da imagem oficial \texttt{node:24-\allowbreak alpine}, instala os pacotes de produção e copia o código. Os \textit{Dockerfiles} passarão a ter duas etapas (\textit{multi-stage build}) \parencite{docker_multistage}. Na primeira, serão instalados os pacotes, com os ficheiros temporários e a \textit{cache} que essa instalação deixa. Na segunda, que dará origem à imagem final, serão copiados apenas os pacotes de produção e o código. A imagem atual já deixa de fora os pacotes de desenvolvimento e os testes. Com as duas etapas, ficarão também de fora a \textit{cache} do \textit{npm} e os ficheiros temporários da instalação.
@@ -17,7 +17,7 @@ O código dos microsserviços já lê a configuração das variáveis de ambient
    \item \textbf{Secrets}, com o que não pode ser exposto: as palavras-passe das bases de dados e do primeiro administrador e a chave privada que assina os \textit{tokens}, que a Autenticação lê de um ficheiro criado a partir do Secret.
 \end{itemize}
 
-Os Secrets não ficarão no repositório Git. As palavras-passe e a chave serão geradas pelo Helm na primeira instalação, como se explica no capítulo 5. Assim, a mesma imagem poderá ser usada em qualquer ambiente, do \textit{Minikube} ao AKS, mudando apenas a configuração.
+Os Secrets não ficarão no repositório Git. As palavras-passe e a chave serão geradas pelo Helm na primeira instalação, como se explica no capítulo~\ref{sec:helm}. Assim, a mesma imagem poderá ser usada em qualquer ambiente, do \textit{Minikube} ao AKS, mudando apenas a configuração.
 
 \section{Probes de Saúde}\label{sec:probes}
 O \textit{Kubernetes} precisa de saber se cada componente está a funcionar \parencite{kubernetes_probes}. Para isso, cada componente terá duas rotas novas:

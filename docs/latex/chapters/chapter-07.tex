@@ -25,7 +25,7 @@ Os testes e a validação do Chart vão correr ao mesmo tempo, e a construção 
 % [entrega final] O resultado aparece em cada \textit{pull request}, para os autores só juntarem à \textit{branch} principal as alterações que passem.
 
 \section{Testes}\label{sec:ci-testes}
-A primeira tarefa correrá, com o \textit{Jest} (uma biblioteca de testes para \textit{JavaScript}), os testes unitários, que já existem nos componentes atuais e cobrem as validações, as regras de negócio e as respostas das rotas. A tarefa será repetida para cada componente (a API Gateway, os dois microsserviços e o Orquestrador), em paralelo, por isso um erro num componente aparecerá logo identificado.
+A primeira tarefa correrá com o \textit{Jest} (uma biblioteca de testes para \textit{JavaScript}) os testes unitários, que já existem nos componentes atuais e cobrem as validações, as regras de negócio e as respostas das rotas. A tarefa será repetida para cada componente (a API Gateway, a Autenticação, a Frota e o Orquestrador) em paralelo, por isso um erro num componente aparecerá logo identificado.
 % [entrega final] Em cada um, a \textit{pipeline} instala os pacotes com o \texttt{npm ci}, que usa exatamente as versões registadas no repositório, e corre o \texttt{npm run test:unit}.
 
 Os testes unitários não precisam de bases de dados, porque essas partes são substituídas por simulações.
@@ -33,7 +33,7 @@ Os testes unitários não precisam de bases de dados, porque essas partes são s
 Os testes do Orquestrador simularão também o modelo de linguagem e a API do \textit{Kubernetes}, para verificar as regras de segurança sem um \textit{cluster} real.
 
 \section{Construção e Publicação das Imagens}\label{sec:ci-imagens}
-A última tarefa construirá as imagens dos quatro componentes, com os \textit{Dockerfiles} descritos no capítulo 4, para confirmar que continuam a construir-se sem erros. Só as enviará para o GHCR quando houver alterações na \textit{branch} principal ou quando for criada uma \textit{tag} de versão no Git, para os \textit{pull requests} não publicarem imagens de código que ainda não foi aceite.
+A última tarefa construirá as imagens dos quatro componentes, com os \textit{Dockerfiles} descritos no capítulo~\ref{sec:refatorizacao}, para confirmar que continuam a construir-se sem erros. Só as enviará para o GHCR quando houver alterações na \textit{branch} principal ou quando for criada uma \textit{tag} de versão no Git, para os \textit{pull requests} não publicarem imagens de código que ainda não foi aceite.
 % [entrega final] A \textit{pipeline} autentica-se no GHCR com o \textit{token} que o \textit{GitHub Actions} cria em cada execução, por isso não é preciso guardar credenciais no repositório.
 As imagens serão públicas, para que qualquer \textit{cluster} as possa descarregar sem credenciais, embora o repositório do código seja privado.
 

@@ -18,7 +18,7 @@ Separar os dois passos permite ao administrador ver o que vai acontecer antes de
 \section{Interface em Linguagem Natural}\label{sec:ia-linguagem}
 Para interpretar as instruções, o Orquestrador usará um modelo de linguagem gratuito, executado dentro do próprio \textit{cluster} com o \textit{Ollama} \parencite{ollama}. O modelo escolhido é o \textit{Qwen2.5} \parencite{qwen2024qwen25}, um modelo de linguagem de código aberto, na versão de três mil milhões de parâmetros, que é suficientemente pequena para correr sem placa gráfica, embora mais devagar do que com uma.
 % [entrega final] Como a resposta pode demorar mais do que os outros pedidos, a API Gateway dará mais tempo às rotas do Orquestrador.
-O Orquestrador comunicará com o \textit{Ollama} através de uma API compatível com a da \textit{OpenAI}, por isso trocar de modelo, ou passar para um serviço na \textit{cloud}, será só uma alteração de configuração.
+O Orquestrador comunicará com o \textit{Ollama} através de uma API compatível com a da \textit{OpenAI}, por isso trocar de modelo ou passar para um serviço na \textit{cloud} será só uma alteração de configuração.
 
 O modelo não terá acesso ao \textit{cluster}. A sua única tarefa será transformar o texto numa ação estruturada, em JSON (um formato de texto para dados estruturados). O pedido ao modelo descreverá os componentes da Orbi, com os nomes em português que o administrador pode usar (por exemplo, "frota" ou "bicicletas" para a Frota), e as ações permitidas. A resposta será obrigada a seguir um esquema fixo, por isso o modelo não pode inventar campos nem devolver texto solto.
 % [entrega final] (exemplo comentado na especificação)
@@ -73,7 +73,7 @@ As regras de segurança serão verificadas no código do Orquestrador e não pel
 
 \begin{itemize}
    \item a ação é uma das ações permitidas e tem apenas os campos esperados;
-   \item nas ações que mudam as réplicas, os recursos ou o HPA, o alvo é um dos três componentes da aplicação (a API Gateway e os dois microsserviços), e nunca o próprio Orquestrador, as bases de dados, o \textit{Ollama} ou os Secrets;
+   \item nas ações que mudam as réplicas, os recursos ou o HPA, o alvo é um dos três componentes da aplicação (a API Gateway, a Autenticação e a Frota) e nunca o próprio Orquestrador, as bases de dados, o \textit{Ollama} ou os Secrets;
    \item as NetworkPolicies são sempre uma das duas predefinidas, que só restringem as ligações às bases de dados e nunca abrem acessos novos;
    \item os máximos de um LimitRange nunca ficam abaixo do maior limite que o Helm Chart dá aos componentes, para não impedir o \textit{MySQL} ou o \textit{Ollama} de voltarem a arrancar;
    \item a alteração fica dentro dos limites definidos: entre uma e cinco réplicas e, nos recursos de um componente, no máximo um núcleo e 1 GB por \textit{container}, com os valores reservados nunca acima dos máximos;

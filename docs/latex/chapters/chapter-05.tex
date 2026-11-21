@@ -5,7 +5,7 @@
 Este capítulo descreve o Helm Chart que vai empacotar toda a Orbi. Com ele, o sistema completo vai instalar-se no \textit{Minikube} com um único comando, e a mesma estrutura vai servir, no fim, para o AKS.
 
 \section{Estrutura do Chart}\label{sec:estrutura-chart}
-O Chart ficará na pasta \texttt{deploy/helm/orbi} do repositório. Será um único Chart, sem depender de Charts de terceiros, para os autores controlarem tudo o que é instalado. Para não repetir o mesmo código em cada componente, os quatro componentes sem estado (a API Gateway, os dois microsserviços e o Orquestrador) serão gerados por um único modelo, que percorre a lista de componentes definida nos valores do Chart. Da mesma forma, as duas bases de dados \textit{MySQL} serão geradas por um modelo comum.
+O Chart ficará na pasta \texttt{deploy/helm/orbi} do repositório. Será um único Chart, sem depender de Charts de terceiros, para os autores controlarem tudo o que é instalado. Para não repetir o mesmo código em cada componente, os quatro componentes sem estado (a API Gateway, a Autenticação, a Frota e o Orquestrador) serão gerados por um único modelo, que percorre a lista de componentes definida nos valores do Chart. Da mesma forma, as duas bases de dados \textit{MySQL} serão geradas por um modelo comum.
 
 % [entrega final] A tabela seguinte mostra os ficheiros principais.
 % [entrega final] (tabela comentada na especificação)
@@ -74,7 +74,7 @@ Para o comando de instalação ser o único passo, o Helm gerará sozinho os seg
 
 Numa atualização do Chart (\texttt{helm upgrade}), o Helm vai ler os Secrets que já existem no \textit{cluster} e vai mantê-los. Se as palavras-passe mudassem, os microsserviços deixariam de conseguir entrar nas bases de dados, e se a chave mudasse, todas as sessões dos utilizadores deixariam de ser válidas.
 
-A API Gateway terá um HPA, que aumentará o número de réplicas de uma até três quando o uso do processador passar de 70\% do valor reservado, e o reduzirá quando a carga baixar. No \textit{Minikube}, o HPA precisa do \textit{metrics-server}, um extra que mede o uso de cada componente e se ativa com um comando. Os restantes componentes terão o número de réplicas indicado nos valores. O Orquestrador também o poderá alterar, mas uma alteração feita por ele às réplicas ou ao HPA volta ao valor do Chart num \texttt{helm upgrade}.
+A API Gateway terá um HPA, que aumentará o número de réplicas de uma até três quando o uso do processador passar de 70\% do valor reservado e o reduzirá quando a carga baixar. No \textit{Minikube}, o HPA precisa do \textit{metrics-server}, um extra que mede o uso de cada componente e se ativa com um comando. Os restantes componentes terão o número de réplicas indicado nos valores. O Orquestrador também o poderá alterar, mas uma alteração feita por ele às réplicas ou ao HPA volta ao valor do Chart num \texttt{helm upgrade}.
 
 O Chart servirá para todo o ciclo de vida do sistema: além da instalação, o \texttt{helm upgrade} aplicará novas versões, o \texttt{helm rollback} voltará a uma versão anterior se algo correr mal, e o \texttt{helm uninstall} removerá os componentes, mantendo os volumes e os Secrets, para os dados não se perderem por engano.
 
