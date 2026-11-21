@@ -68,8 +68,8 @@ for (const folder of fs.readdirSync(servicesPath).sort()) {
 
    const service = JSON.parse(fs.readFileSync(servicePath, 'utf8'));
 
-   // as rotas '/internal' ficam de fora, porque o gateway não as encaminha
-   const paths = Object.entries(service.paths).filter(([route]) => !route.startsWith('/internal/'));
+   // as rotas '/internal' e '/health' ficam de fora, porque o gateway não as encaminha
+   const paths = Object.entries(service.paths).filter(([route]) => !route.startsWith('/internal/') && !route.startsWith('/health/'));
    Object.assign(document.paths, Object.fromEntries(paths));
 
    // todas as rotas encaminhadas podem receber os erros do próprio gateway (se a rota ainda não tiver esse código)
