@@ -4,7 +4,7 @@
  * Junta as rotas do gateway com o 'public/swagger/swagger.json' de cada microsserviço em 'services/'.
  * Correr com 'npm run api-docs' depois de gerar a documentação dos microsserviços.
  *
- * @updatedAt  23-10-2026
+ * @updatedAt  21-11-2026
  */
 
 
