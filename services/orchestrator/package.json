@@ -1,0 +1,32 @@
+{
+  "name": "orbi-orchestrator",
+  "version": "1.0.0",
+  "description": "Microsserviço Orquestrador do Orbi: traduz instruções em texto para alterações ao cluster Kubernetes, com um modelo de linguagem e regras de segurança.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "start:dev": "nodemon index.js",
+    "api-docs": "node scripts/generate-docs.js",
+    "test:unit": "jest"
+  },
+  "author": "Orbi",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "jest": "^30.5.2",
+    "nodemon": "^3.1.14",
+    "swagger-jsdoc": "6.2.8"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "resetMocks": true,
+    "setupFilesAfterEnv": [
+      "<rootDir>/tests/setup.js"
+    ]
+  }
+}
