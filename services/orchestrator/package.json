@@ -1,7 +1,7 @@
 {
   "name": "orbi-orchestrator",
   "version": "1.0.0",
-  "description": "Microsserviço Orquestrador do Orbi: traduz instruções em texto para alterações ao cluster Kubernetes, com um modelo de linguagem e regras de segurança.",
+  "description": "Microsserviço Orquestrador da Orbi: traduz instruções em texto para alterações ao cluster Kubernetes, com um modelo de linguagem e regras de segurança.",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
