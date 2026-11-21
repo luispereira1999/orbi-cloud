@@ -10,3 +10,4 @@
 process.env.JWT_ISSUER = 'orbi-auth';
 process.env.JWKS_URL = 'http://auth.test/internal/jwks.json';
 process.env.AUTH_TIMEOUT_MS = '1000';
+process.env.MAX_REPLICAS = '5';
