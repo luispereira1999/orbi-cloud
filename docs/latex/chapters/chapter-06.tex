@@ -9,11 +9,11 @@ Este capítulo especifica o Orquestrador, o microsserviço que permitirá ao adm
 O Orquestrador será acessível através da API Gateway, como os outros microsserviços, e só o administrador o poderá usar. Cada instrução será tratada em dois passos, cada um com a sua rota:
 
 \begin{enumerate}
-   \item \textbf{Planear} (\texttt{POST /api/orchestrator/plan}): o administrador envia a instrução em texto. O Orquestrador interpreta-a, gera a alteração correspondente, valida-a com as regras de segurança e devolve o plano, com a ação, o manifesto do \textit{Kubernetes}, o valor atual e o valor novo, e a indicação de se a ação é permitida. Nada é alterado neste passo;
+   \item \textbf{Planear} (\texttt{POST /api/orchestrator/plan}): o administrador envia a instrução em texto. O Orquestrador interpreta-a, gera a alteração correspondente, valida-a com as regras de segurança e devolve o plano, com a ação, o manifesto do \textit{Kubernetes} (a descrição, em texto, do objeto que vai ser criado ou alterado), o valor atual e o valor novo, e a indicação de se a ação é permitida. Nada é alterado neste passo;
    \item \textbf{Aplicar} (\texttt{POST /api/orchestrator/apply}): se concordar com o plano, o administrador envia-o de volta. O Orquestrador valida-o outra vez e aplica-o no \textit{cluster}.
 \end{enumerate}
 
-Separar os dois passos permite ao administrador ver o que vai acontecer antes de acontecer, o que é importante porque um modelo de linguagem pode interpretar mal uma instrução. O Orquestrador não vai guardar o plano entre os dois passos: vai recebê-lo de novo no segundo e voltar a validá-lo, por isso vai ser um componente sem estado, e um plano alterado pelo caminho também vai ser verificado. Pela mesma razão, o Orquestrador poderá ter várias réplicas.
+Separar os dois passos permite ao administrador ver o que vai acontecer antes de acontecer, o que é importante porque um modelo de linguagem pode interpretar mal uma instrução. O Orquestrador não vai guardar o plano entre os dois passos. O administrador envia-o de volta no segundo passo e o Orquestrador volta a validá-lo, por isso um plano alterado pelo caminho também vai ser verificado. Como não guarda nada entre pedidos, o Orquestrador será um componente sem estado e poderá ter várias réplicas, qualquer uma capaz de tratar qualquer pedido.
 
 \section{Interface em Linguagem Natural}\label{sec:ia-linguagem}
 Para interpretar as instruções, o Orquestrador usará um modelo de linguagem gratuito, executado dentro do próprio \textit{cluster} com o \textit{Ollama} \parencite{ollama}. O modelo escolhido é o \textit{Qwen2.5} \parencite{qwen2024qwen25}, um modelo de linguagem de código aberto, na versão de três mil milhões de parâmetros, que é suficientemente pequena para correr sem placa gráfica, embora mais devagar do que com uma.
@@ -46,7 +46,7 @@ O Orquestrador aceitará uma lista fechada de ações:
    \item \textbf{Regras de rede}, aplicando uma das duas NetworkPolicies predefinidas, que isolam cada base de dados para só aceitar ligações do seu microsserviço.
 \end{itemize}
 
-A partir da ação, o Orquestrador gerará o manifesto do objeto a alterar, que será mostrado no plano. A tabela seguinte mostra alguns exemplos.
+A partir da ação, o Orquestrador construirá o manifesto do objeto a alterar, que será mostrado no plano. A tabela seguinte mostra alguns exemplos.
 
 \begin{table}[H]
 \caption{Exemplos de instruções e da forma como são tratadas.}\label{tab:exemplos-ia}
