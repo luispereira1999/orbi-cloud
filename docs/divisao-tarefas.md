@@ -1,73 +1,98 @@
 # Divisão de tarefas: Sistemas de Computação na Cloud
 
-Atualizado a 19-11-2026 (o sistema ficou só com a Autenticação e a Frota: sem Viagens, Faturação, RabbitMQ, Stripe nem Mapbox). Entregas: **especificação a 19-11-2026** e **entrega final a 07-01-2027**.
+Atualizado a 22-11-2026 (as ações do Orquestrador foram repartidas: Luís Pereira faz o escalar, o HPA e o mudar recursos, Luís Ribeiro as NetworkPolicies e Daniel Sousa o LimitRange). Entrega final: **07-01-2027**.
 
-Os nomes das pessoas (A, B e C) são escolhidos pelo grupo.
+## 1. Resumo
 
-## 1. Revisão da especificação (1.ª entrega, até 19-11-2026)
+| Pessoa | Tarefa | Onde mexe | Capítulos do relatório final |
+|---|---|---|---|
+| **Luís Ribeiro** | **Refatorização + CI/CD:** Dockerfiles *multi-stage*, `/health/live` e `/health/ready` (com testes Jest e OpenAPI) e o `ci.yml`, e a ação **NetworkPolicies** do Orquestrador | `gateway/`, `services/auth`, `services/fleet`, `.github/workflows/` e `services/orchestrator/` | 4 e 7 |
+| **Daniel Sousa** | **Helm Chart + Minikube:** o Chart completo (os dois MySQL, Ollama, Secrets gerados pelo Helm, HPA, ServiceAccount do Orquestrador) e o guia de instalação do Minikube, e a ação **LimitRange** do Orquestrador | `deploy/helm/orbi/` e o seu `README.md`, e `services/orchestrator/` | 5 e 8 |
+| **Luís Pereira** | **Orquestrador:** o microsserviço de IA (pedido ao Ollama, *guardrails*, cliente do Kubernetes, rotas `/plan` e `/apply`) e as ações **escalar, HPA e mudar recursos**, com testes Jest, OpenAPI e Dockerfile | `services/orchestrator/` (pasta nova) e uma linha no gateway | 6 |
 
-O texto da especificação já está escrito: resumo e capítulos 1 a 7. A revisão faz-se a ler o PDF, `docs/relatorio-cloud.pdf`, e não os ficheiros `.tex`.
+**Em grupo:** a publicação no AKS, no fim, com o Chart, com todos reunidos, e a Conclusão do relatório.
 
-Cada pessoa lê os capítulos da parte que vai implementar, para confirmar que o texto descreve o que vai fazer.
+## 2. Tarefas de cada pessoa
 
-| Pessoa | O que rever | Páginas do PDF |
-|---|---|---|
-| **A** | Capítulo 4 (Refatorização Cloud-Native), capítulo 7 (CI/CD) e as Referências | 6 e 7, 11 e 12 |
-| **B** | Capítulo 3 (Arquitetura, com a tabela 3.1 e a figura 3.1) e capítulo 5 (Helm Chart) | 4 e 5, 8 |
-| **C** | Capa, resumo, capítulo 1 (Introdução), capítulo 2 (Enquadramento Teórico) e capítulo 6 (Módulo de IA) | capa, I, 1 a 3, 9 e 10 |
+### Luís Ribeiro (capítulos 4, 7 e 9)
 
-O que ver em cada capítulo:
+- Refatorização *cloud-native* (`gateway/`, `services/auth` e `services/fleet`)
+    - Dockerfiles com duas etapas (como o do Orquestrador)
+    - Rotas `/health/live` e `/health/ready` (a *ready* verifica o MySQL na Autenticação e na Frota; no gateway, sempre 200), com testes Jest e OpenAPI (grupo "Saúde")
+    - Chave privada da Autenticação lida do ficheiro que vem do Secret
+- CI/CD (`.github/workflows/ci.yml`)
+    - Testes Jest e `helm lint` em cada *push* e *pull request*, em paralelo
+    - *Build* das imagens em cada *push* e *pull request*, e envio para o GHCR só na `main` e nas *tags* (SHA, *tag* Git e `latest`)
+    - Tornar públicas as imagens no GHCR (uma vez por imagem, nas definições do pacote)
+- Ação NetworkPolicies do Orquestrador
+    - Só as duas do conjunto fixo, uma para cada MySQL: o `app: mysql-auth` só aceita ligações do `app: auth`, e o `app: mysql-fleet` só do `app: fleet`, na porta 3306
+    - Testar no Minikube com o Calico (`--cni=calico`); sem ele, o Kubernetes aceita as NetworkPolicies mas não as aplica
+- Integração e testes finais (capítulo 9): o `helm install` completo no Minikube, o teste de sistema e os testes com duas réplicas da Autenticação e da Frota
+- Atualizar o relatório: capítulos 4 e 7, e o 9 em conjunto
 
-- O texto descreve o que a pessoa vai implementar? Se a ideia mudou, é aqui que se corrige.
-- Há erros, frases confusas ou coisas repetidas noutro capítulo?
-- Segue as regras de estilo do relatório: sem travessões, aspas retas ("assim"), sem ponto e vírgula no texto corrido, estrangeirismos e nomes de produtos em itálico, e o futuro ("será feito"), porque é uma especificação.
+### Daniel Sousa (capítulos 5 e 8)
 
-As correções anotam-se com a página e o parágrafo e enviam-se a quem gere o relatório, que as aplica e volta a gerar o PDF.
+- Helm Chart (`deploy/helm/orbi/`)
+    - `values.yaml` com um ciclo sobre os componentes (réplicas, imagens, portas, recursos e ambiente)
+    - Deployments, Services e ConfigMaps dos componentes, e o gateway num Service NodePort
+    - Os dois MySQL (StatefulSets com volume e *probes* com o `mysqladmin ping`)
+    - Secrets gerados pelo Helm (palavras-passe, chaves RSA e palavra-passe do administrador), mantidos com o `lookup` e que ficam depois do `helm uninstall`
+    - Ollama com um volume para o modelo, e o seu Service
+    - HPA do gateway
+    - ServiceAccount e permissões do Orquestrador, e as suas variáveis de ambiente
+    - NOTES com o comando para ler a palavra-passe do administrador
+    - Ficheiro de valores para o AKS
+- Guia de instalação do Minikube no `README.md` do Chart
+- Ação LimitRange do Orquestrador
+    - Só os máximos de processador e de memória por *container*, nunca abaixo do mínimo da configuração do Orquestrador (que o Chart põe igual ao maior limite que dá a um *container*, incluindo o MySQL e o Ollama)
+    - Usa a função que lê os valores de processador e de memória (ex: `500m`, `512Mi`), da ação "mudar recursos"
+- Atualizar o relatório: capítulos 5 e 8
 
-## 2. Implementação (até 07-01-2027)
+### Luís Pereira (capítulo 6)
 
-| Pessoa | Tarefa | Onde mexe | Capítulos do relatório final | Dificuldade |
-|---|---|---|---|---|
-| **A** | **Refatorização + CI/CD:** Dockerfiles *multi-stage*, `/health/live` e `/health/ready` (com testes Jest e OpenAPI) e o `ci.yml` | `gateway/`, `services/auth`, `services/fleet`, `.github/workflows/` | 4 e 7 | Fácil a média (1 a 2 dias) |
-| **B** | **Helm Chart + Minikube:** o Chart completo (os dois MySQL, Ollama, Secrets gerados pelo Helm, HPA, ServiceAccount do Orquestrador) e o guia de instalação do Minikube | `deploy/helm/orbi/` e o seu `README.md` | 5 e 8 | Média a difícil (3 a 4 dias) |
-| **C** | **Orquestrador:** o microsserviço de IA (pedido ao Ollama, ações, *guardrails*, cliente do Kubernetes), com testes Jest, OpenAPI e Dockerfile | `services/orchestrator/` (pasta nova) e uma linha no gateway | 6 | Difícil (4 a 6 dias) |
+- Instalar o Ollama, para correr um modelo de IA localmente
+- Instalar o modelo de IA Qwen2.5 3B
+- Criar o microsserviço Orquestrador (`services/orchestrator/`)
+    - Criar o esqueleto do microsserviço
+    - Excluir as rotas das *probes* da documentação do gateway
+    - Ação escalar:
+        - *Guardrails*
+        - Manifesto
+        - Ligação ao modelo de IA
+        - Testar o modelo (`npm run try-model`)
+        - Instalar o cliente oficial do Kubernetes (`@kubernetes/client-node`)
+        - Cliente do Kubernetes
+        - Rotas `/plan` e `/apply`
+        - Documentação e testes (OpenAPI e Jest)
+        - Testar no Minikube (Deployment de teste)
+    - Ação HPA (os mesmos passos)
+    - Ação mudar recursos (os mesmos passos, mais a função que lê os valores de processador e de memória)
+    - Passar a Daniel Sousa as variáveis de ambiente e as permissões da ServiceAccount
+    - Rota `/api/orchestrator` no gateway (depois de Luís Ribeiro juntar o trabalho no gateway)
+    - Testar no Minikube com o Chart (com a ServiceAccount)
+- Atualizar o relatório: capítulo 6
 
-**Sugerido para equilibrar:** quando acabar a sua parte, a **Pessoa A** fica também com:
-
-- a integração e os testes finais: o `helm install` completo no Minikube, o teste de sistema e os testes com duas réplicas da Autenticação e da Frota (capítulo 9);
-- a publicação no AKS, no fim, com o Chart.
-
-### Partes mais difíceis de cada tarefa
-
-- **A:** a publicação das imagens no GHCR no `ci.yml` (etiquetas pelo SHA e pela *tag*, permissões do *token*), que só se testa enviando para o GitHub. O *build* das imagens corre em todos os *push* e *pull request*, mas o envio só na `main` e nas *tags*.
-- **B:** as palavras-passe e a chave RSA geradas pelo Helm e mantidas no `helm upgrade` (com o `lookup`), e o Ollama com o modelo descarregado no primeiro arranque.
-- **C:** pôr um modelo pequeno (Qwen2.5 3B) a interpretar bem as instruções em português e a responder sempre em JSON. É o maior risco do trabalho. Também o cliente do Kubernetes (*dry-run*, permissões, autenticação dentro do *cluster*).
-
-### Contrato entre as tarefas
+## 3. Contrato entre as tarefas
 
 Combinado antes de começar, para se poder trabalhar ao mesmo tempo. Quem precisar de mudar um destes pontos avisa os outros.
 
 - **Imagens:** `ghcr.io/luispereira1999/orbi-<componente>` (`gateway`, `auth`, `fleet`, `orchestrator`), públicas.
 - **Portas:** gateway 3000, Autenticação 3001, Frota 3002 e **Orquestrador 3005** (as portas 3003 e 3004 eram das Viagens e da Faturação).
 - **Probes:** `GET /health/live` e `GET /health/ready`, na porta de cada componente.
-- **Variáveis de ambiente:** os nomes que já estão no `docker-compose.yml`. No Orquestrador, `OLLAMA_URL`, `OLLAMA_MODEL`, `JWKS_URL`, `JWT_ISSUER` e os limites dos *guardrails* (a C define os nomes e passa-os à B). Entre eles, o mínimo de CPU e de memória de um LimitRange, que a B põe igual ao maior limite (`resources.limits`) que o Chart dá a um *container*, incluindo o MySQL e o Ollama.
+- **Variáveis de ambiente:** os nomes que já estão no `docker-compose.yml`. No Orquestrador: `PORT`, `JWKS_URL`, `JWT_ISSUER`, `AUTH_TIMEOUT_MS`, `KUBERNETES_NAMESPACE`, `MAX_REPLICAS`, `OLLAMA_URL`, `OLLAMA_MODEL` e `OLLAMA_TIMEOUT_MS` (os valores de exemplo estão no `services/orchestrator/.env.example`). As variáveis das outras ações juntam-se quando estiverem feitas, entre elas o mínimo de CPU e de memória de um LimitRange, que Daniel Sousa põe igual ao maior limite (`resources.limits`) que o Chart dá a um *container*, incluindo o MySQL e o Ollama.
+- **Permissões da ServiceAccount do Orquestrador** (no Chart, por Daniel Sousa): `get` e `patch` em Deployments (escalar e mudar recursos), e `get`, `list`, `create` e `patch` em HorizontalPodAutoscalers, LimitRanges e NetworkPolicies, só no *namespace* `orbi`. Nunca `delete` nem acesso aos Secrets. Quem fizer cada ação confirma, ao testá-la, que estas chegam.
 - **Nomes no Kubernetes:** *namespace* `orbi`. Os Deployments chamam-se como os componentes (`gateway`, `auth`, `fleet`, `orchestrator`), com o rótulo `app: <nome>`. Os StatefulSets dos MySQL chamam-se `mysql-auth` e `mysql-fleet`, com o mesmo rótulo, e as suas *probes* usam o `mysqladmin ping` (*exec*), para não dependerem da rede.
-- **Regras de rede (C):** o Orquestrador só aplica duas NetworkPolicies, uma para cada MySQL, que só aceita ligações do seu microsserviço (`app: auth` para o `mysql-auth`, `app: fleet` para o `mysql-fleet`) na porta 3306. Precisam do Minikube com `--cni=calico`.
-- **Rota do Orquestrador:** prefixo `/api/orchestrator` no `gateway/config/routes-config.js` (feito pela C), com mais tempo de espera do que os 10 s do `PROXY_TIMEOUT_MS`, porque o modelo pode demorar a responder.
-- **Secrets (B):** a palavra-passe do administrador também é gerada pelo Helm (as NOTES do Chart mostram o comando para a ler), e os Secrets ficam depois do `helm uninstall` (`helm.sh/resource-policy: keep`), como os volumes.
+- **Regras de rede (Luís Ribeiro):** o Orquestrador só aplica duas NetworkPolicies, uma para cada MySQL, que só aceita ligações do seu microsserviço (`app: auth` para o `mysql-auth`, `app: fleet` para o `mysql-fleet`) na porta 3306. Precisam do Minikube com `--cni=calico`.
+- **Rota do Orquestrador:** prefixo `/api/orchestrator` no `gateway/config/routes-config.js` (feito por Luís Pereira), com mais tempo de espera do que os 10 s do `PROXY_TIMEOUT_MS`, porque o modelo pode demorar a responder.
+- **Secrets (Daniel Sousa):** a palavra-passe do administrador também é gerada pelo Helm (as NOTES do Chart mostram o comando para a ler), e os Secrets ficam depois do `helm uninstall` (`helm.sh/resource-policy: keep`), como os volumes.
 
-### Regras para juntar o trabalho
+## 4. Regras para juntar o trabalho
 
 - Cada pessoa trabalha num *branch* seu e junta por *pull request*.
 - O `CLAUDE.md` só se atualiza no *merge*, por uma pessoa.
-- **Ordem de junção:** A, depois B, depois C. A tarefa do `helm lint` no `ci.yml` pode ficar desativada até o Chart (B) existir.
-- A B pode começar já, com as imagens atuais construídas localmente.
-- A C testa com simulações (Jest) e, quando o Chart existir, no Minikube.
-
-### Minikube
-
-Todos instalam o Minikube no seu computador para testar. O guia fica no `README.md` do Chart (B).
-
-## 3. Relatório final (até 07-01-2027)
-
-Cada pessoa escreve a parte do relatório que corresponde à sua tarefa (coluna "Capítulos do relatório final"), passando o texto da especificação ao passado. No fim, o grupo escreve em conjunto os capítulos 8 (Instalação e Execução no Minikube) e 9 (Testes e Resultados) e a Conclusão, que estão comentados no `main.tex`.
+- **Ordem de junção:** o Orquestrador de Luís Pereira, com as suas três ações, junta-se primeiro, porque Luís Ribeiro e Daniel Sousa acrescentam ações por cima dele e mexem nos mesmos ficheiros. O resto do trabalho de Luís Ribeiro (*probes* e `ci.yml`) e de Daniel Sousa (Chart) não depende do Orquestrador e segue como estava. A tarefa do `helm lint` no `ci.yml` pode ficar desativada até o Chart existir.
+- **As ações de Luís Ribeiro e de Daniel Sousa fazem-se uma de cada vez:** mexem nos mesmos ficheiros do Orquestrador, por isso, se forem feitas ao mesmo tempo, contam com conflitos no *merge*.
+- A rota `/api/orchestrator` no gateway fica para depois de Luís Ribeiro juntar o trabalho no gateway.
+- Daniel Sousa pode começar já o Chart, com as imagens atuais construídas localmente.
+- O Orquestrador testa-se com simulações (Jest) e, quando o Chart existir, no Minikube.
+- Todos instalam o Minikube no seu computador para testar. O guia fica no `README.md` do Chart (Daniel Sousa).
