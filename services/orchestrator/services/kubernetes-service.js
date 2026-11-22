@@ -1,0 +1,121 @@
+/**
+ * Contém as funções que leem e alteram o cluster, com o cliente oficial do Kubernetes ('@kubernetes/client-node').
+ *
+ * Autenticação no cluster:
+ *   - dentro de um pod, usa a ServiceAccount do Orquestrador (o Kubernetes põe a variável KUBERNETES_SERVICE_HOST em todos os pods);
+ *   - fora do cluster (para programar), usa o '~/.kube/config', que o Minikube preenche.
+ *
+ * As alterações são enviadas com o 'server-side apply': o Kubernetes junta os campos do manifesto ao objeto que já existe.
+ * O Orquestrador fica como dono desses campos (opção 'force'), mesmo que tenham sido postos pelo Helm.
+ *
+ * Todas as funções devolvem um objeto { value }.
+ * Erros: um erro do cluster tem o código HTTP em 'code' (ex: 403 sem permissão, 422 manifesto inválido);
+ * se não for possível ligar ao cluster, lança um erro 'ClusterUnavailableError'.
+ *
+ * @updatedAt  22-11-2026
+ */
+
+
+const k8s = require('@kubernetes/client-node');
+const { namespace } = require('../utils/manifest-util');
+
+
+// nome com que o Orquestrador fica registado como dono dos campos que altera
+const fieldManager = 'orbi-orchestrator';
+
+// ligação ao cluster: dentro de um pod pela ServiceAccount, fora dele pelo '~/.kube/config'
+const kubeConfig = new k8s.KubeConfig();
+
+if (process.env.KUBERNETES_SERVICE_HOST)
+   kubeConfig.loadFromCluster();
+else
+   kubeConfig.loadFromDefault();
+
+const appsApi = kubeConfig.makeApiClient(k8s.AppsV1Api);
+const autoscalingApi = kubeConfig.makeApiClient(k8s.AutoscalingV2Api);
+const objectApi = k8s.KubernetesObjectApi.makeApiClient(kubeConfig);
+
+
+module.exports = {
+   /**
+    * Obter o número atual de réplicas do Deployment de um componente.
+    *
+    * @param   String  component  nome do componente, igual ao do Deployment (ex: 'fleet')
+    * @return  Object: { value: número de réplicas, ou null se o Deployment não existir }
+    */
+   getReplicas: async (component) => {
+      try {
+         const deployment = await callCluster(() => appsApi.readNamespacedDeployment({ name: component, namespace: namespace }));
+
+         // sem o campo 'replicas', o Kubernetes usa uma réplica
+         return { 'value': deployment.spec?.replicas ?? 1 };
+      } catch (exception) {
+         if (exception.code === 404)
+            return { 'value': null };
+
+         throw exception;
+      }
+   },
+
+
+   /**
+    * Verificar se o Deployment de um componente tem escalamento automático (um HPA que aponta para ele).
+    * Vê para onde cada HPA aponta, e não o nome do HPA, para não depender de como o Helm Chart lhe chama.
+    *
+    * @param   String  component  nome do componente, igual ao do Deployment (ex: 'gateway')
+    * @return  Object: { value: true se algum HPA do namespace apontar para o Deployment }
+    */
+   hasHpa: async (component) => {
+      const list = await callCluster(() => autoscalingApi.listNamespacedHorizontalPodAutoscaler({ namespace: namespace }));
+
+      const found = (list.items ?? []).some(hpa =>
+         hpa.spec?.scaleTargetRef?.kind === 'Deployment' && hpa.spec?.scaleTargetRef?.name === component);
+
+      return { 'value': found };
+   },
+
+
+   /**
+    * Enviar um manifesto ao cluster com o 'server-side apply'.
+    * Com 'dryRun', o Kubernetes valida tudo (permissões, formato, objeto existente) sem alterar nada.
+    *
+    * @param   Object   manifest  manifesto parcial, construído pelo 'manifest-util'
+    * @param   Boolean  dryRun    true para só validar, false para aplicar
+    * @return  Object: { value: o objeto como ficou (ou ficaria, no dry-run) no cluster }
+    */
+   applyManifest: async (manifest, dryRun) => {
+      const result = await callCluster(() => objectApi.patch(
+         manifest,
+         undefined, // pretty
+         dryRun ? 'All' : undefined,
+         fieldManager,
+         true, // force: o Orquestrador fica como dono dos campos que altera
+         k8s.PatchStrategy.ServerSideApply
+      ));
+
+      return { 'value': result };
+   }
+};
+
+
+/**
+ * Fazer um pedido ao cluster e distinguir os erros:
+ * um erro do cluster (com o código HTTP em 'code') passa como está,
+ * e um erro de ligação (ex: o cluster está desligado) passa a 'ClusterUnavailableError'.
+ *
+ * @param   Function  request  função que faz o pedido (devolve uma Promise)
+ * @return  Object: a resposta do cluster
+ */
+async function callCluster(request) {
+   try {
+      return await request();
+   } catch (exception) {
+      if (typeof exception.code === 'number')
+         throw exception;
+
+      const error = new Error(`Não foi possível ligar ao cluster: ${exception.cause?.code || exception.message}`);
+      error.name = 'ClusterUnavailableError';
+
+      throw error;
+   }
+}

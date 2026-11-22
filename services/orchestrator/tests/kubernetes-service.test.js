@@ -1,0 +1,175 @@
+/**
+ * Testes unitários dos pedidos ao cluster (cliente oficial do Kubernetes).
+ *
+ * O cliente é substituído por um falso: não há cluster.
+ * O namespace vem do 'tests/setup.js' (KUBERNETES_NAMESPACE=orbi).
+ *
+ * @updatedAt  22-11-2026
+ */
+
+
+// funções falsas do cliente, partilhadas pelos testes
+const mockApi = {
+   readNamespacedDeployment: jest.fn(),
+   listNamespacedHorizontalPodAutoscaler: jest.fn(),
+   patch: jest.fn(),
+   loadFromCluster: jest.fn(),
+   loadFromDefault: jest.fn()
+};
+
+jest.mock('@kubernetes/client-node', () => ({
+   KubeConfig: class {
+      loadFromCluster() { mockApi.loadFromCluster(); }
+      loadFromDefault() { mockApi.loadFromDefault(); }
+      makeApiClient() { return mockApi; }
+   },
+   AppsV1Api: class {},
+   AutoscalingV2Api: class {},
+   KubernetesObjectApi: { makeApiClient: () => mockApi },
+   PatchStrategy: { ServerSideApply: 'application/apply-patch+yaml' }
+}));
+
+
+/**
+ * Carregar o 'kubernetes-service' do zero (para testar a escolha da autenticação no arranque).
+ *
+ * @return  Object: o módulo 'kubernetes-service'
+ */
+function loadService() {
+   let service;
+   jest.isolateModules(() => {
+      service = require('../services/kubernetes-service');
+   });
+   return service;
+}
+
+/**
+ * Criar um erro como os do cliente do Kubernetes, com o código HTTP.
+ *
+ * @param   Number  code  código HTTP (ex: 404)
+ * @return  Error: o erro criado
+ */
+function apiError(code) {
+   const error = new Error(`HTTP-Code: ${code}`);
+   error.code = code;
+   return error;
+}
+
+
+describe('autenticação no cluster', () => {
+   afterEach(() => {
+      delete process.env.KUBERNETES_SERVICE_HOST;
+   });
+
+   test('dentro de um pod usa a ServiceAccount', () => {
+      process.env.KUBERNETES_SERVICE_HOST = '10.96.0.1';
+
+      loadService();
+
+      expect(mockApi.loadFromCluster).toHaveBeenCalledTimes(1);
+      expect(mockApi.loadFromDefault).not.toHaveBeenCalled();
+   });
+
+   test('fora do cluster usa o ~/.kube/config', () => {
+      loadService();
+
+      expect(mockApi.loadFromDefault).toHaveBeenCalledTimes(1);
+      expect(mockApi.loadFromCluster).not.toHaveBeenCalled();
+   });
+});
+
+
+describe('getReplicas', () => {
+   test('lê o Deployment do componente no namespace da Orbi e devolve as réplicas', async () => {
+      mockApi.readNamespacedDeployment.mockResolvedValue({ spec: { replicas: 2 } });
+
+      const result = await loadService().getReplicas('fleet');
+
+      expect(mockApi.readNamespacedDeployment).toHaveBeenCalledWith({ name: 'fleet', namespace: 'orbi' });
+      expect(result.value).toBe(2);
+   });
+
+   test('sem o campo replicas devolve 1 (o valor do Kubernetes)', async () => {
+      mockApi.readNamespacedDeployment.mockResolvedValue({ spec: {} });
+
+      expect((await loadService().getReplicas('fleet')).value).toBe(1);
+   });
+
+   test('um Deployment que não existe devolve null', async () => {
+      mockApi.readNamespacedDeployment.mockRejectedValue(apiError(404));
+
+      expect((await loadService().getReplicas('fleet')).value).toBeNull();
+   });
+
+   test('outro erro do cluster (ex: sem permissão) passa com o código', async () => {
+      mockApi.readNamespacedDeployment.mockRejectedValue(apiError(403));
+
+      await expect(loadService().getReplicas('fleet')).rejects.toMatchObject({ code: 403 });
+   });
+
+   test('sem ligação ao cluster lança um ClusterUnavailableError', async () => {
+      mockApi.readNamespacedDeployment.mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
+
+      await expect(loadService().getReplicas('fleet')).rejects.toMatchObject({ name: 'ClusterUnavailableError' });
+   });
+});
+
+
+describe('hasHpa', () => {
+   const hpa = (kind, name) => ({ spec: { scaleTargetRef: { kind, name } } });
+
+   test('encontra o HPA que aponta para o Deployment, seja qual for o nome do HPA', async () => {
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('Deployment', 'gateway')] });
+
+      const result = await loadService().hasHpa('gateway');
+
+      expect(mockApi.listNamespacedHorizontalPodAutoscaler).toHaveBeenCalledWith({ namespace: 'orbi' });
+      expect(result.value).toBe(true);
+   });
+
+   test('um HPA de outro componente não conta', async () => {
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('Deployment', 'gateway')] });
+
+      expect((await loadService().hasHpa('fleet')).value).toBe(false);
+   });
+
+   test('um HPA que aponta para outro tipo de objeto com o mesmo nome não conta', async () => {
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('StatefulSet', 'fleet')] });
+
+      expect((await loadService().hasHpa('fleet')).value).toBe(false);
+   });
+
+   test('sem HPA no namespace devolve false', async () => {
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [] });
+
+      expect((await loadService().hasHpa('fleet')).value).toBe(false);
+   });
+});
+
+
+describe('applyManifest', () => {
+   const manifest = { apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'fleet', namespace: 'orbi' }, spec: { replicas: 4 } };
+
+   test('no dry-run envia o manifesto com o server-side apply, o gestor e o force, e dryRun All', async () => {
+      mockApi.patch.mockResolvedValue({ spec: { replicas: 4 } });
+
+      const result = await loadService().applyManifest(manifest, true);
+
+      expect(mockApi.patch).toHaveBeenCalledWith(manifest, undefined, 'All', 'orbi-orchestrator', true, 'application/apply-patch+yaml');
+      expect(result.value).toEqual({ spec: { replicas: 4 } });
+   });
+
+   test('ao aplicar a sério não envia o dryRun', async () => {
+      mockApi.patch.mockResolvedValue({});
+
+      await loadService().applyManifest(manifest, false);
+
+      expect(mockApi.patch.mock.calls[0][2]).toBeUndefined();
+   });
+
+   test('um manifesto recusado pelo cluster passa com o código (ex: 422)', async () => {
+      mockApi.patch.mockRejectedValue(apiError(422));
+
+      await expect(loadService().applyManifest(manifest, true)).rejects.toMatchObject({ code: 422 });
+   });
+});
