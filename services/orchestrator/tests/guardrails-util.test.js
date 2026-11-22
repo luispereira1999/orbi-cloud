@@ -47,6 +47,13 @@ describe('checkAction: escalar', () => {
 
 
 describe('checkAction: ações não permitidas', () => {
+   test('recusa um pedido que o modelo não reconheceu como uma ação', () => {
+      expect(checkAction({ action: 'unsupported', component: '', replicas: 0 })).toEqual({
+         allowed: false,
+         reason: 'O pedido não corresponde a nenhuma ação permitida.'
+      });
+   });
+
    test.each(['delete', 'apagar', 'toString', '__proto__', '', undefined])('recusa a ação %p', (action) => {
       expect(checkAction({ action: action, component: 'fleet', replicas: 2 })).toEqual({
          allowed: false,

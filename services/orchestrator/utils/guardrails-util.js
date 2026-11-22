@@ -1,7 +1,7 @@
 /**
  * Contém as regras de segurança (guardrails) que uma ação tem de cumprir antes de ser aplicada no cluster.
  *
- * As regras são verificadas aqui, no código, e não pelo modelo de linguagem:
+ * As regras são verificadas aqui e não pelo modelo de linguagem:
  * uma resposta errada do modelo (ou uma ação alterada pelo caminho, no 'apply') nunca chega ao cluster.
  *
  * Formato de uma ação: { action: 'scale', component: 'fleet', replicas: 4 }.
@@ -44,6 +44,10 @@ module.exports = {
     * @return  Object: { allowed: true }, ou { allowed: false, reason } com o motivo da recusa (para o administrador)
     */
    checkAction: (action) => {
+      // o modelo de linguagem não reconheceu o pedido como uma das ações (ex: "apaga a frota")
+      if (action?.action === 'unsupported')
+         return refuse('O pedido não corresponde a nenhuma ação permitida.');
+
       // a ação tem de ser uma das permitidas
       if (!action || typeof action !== 'object' || Array.isArray(action) || !Object.hasOwn(actions, action.action))
          return refuse('A ação não é permitida.');

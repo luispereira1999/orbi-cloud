@@ -12,3 +12,6 @@ process.env.JWKS_URL = 'http://auth.test/internal/jwks.json';
 process.env.AUTH_TIMEOUT_MS = '1000';
 process.env.MAX_REPLICAS = '5';
 process.env.KUBERNETES_NAMESPACE = 'orbi';
+process.env.OLLAMA_URL = 'http://ollama.test:11434';
+process.env.OLLAMA_MODEL = 'modelo-de-teste';
+process.env.OLLAMA_TIMEOUT_MS = '1000';
