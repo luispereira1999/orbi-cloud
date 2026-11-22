@@ -41,7 +41,7 @@ O Orquestrador aceitará uma lista fechada de ações:
 \begin{itemize}
    \item \textbf{Escalar} um componente, alterando o número de réplicas do seu Deployment;
    \item \textbf{Mudar os recursos} de um componente, alterando os valores reservados e máximos de processador e de memória no seu Deployment;
-   \item \textbf{Escalamento automático}, criando ou alterando o HPA de um componente, com o mínimo e o máximo de réplicas e a percentagem de processador;
+   \item \textbf{Escalamento automático}, criando, alterando ou removendo o HPA de um componente, com o mínimo e o máximo de réplicas e a percentagem de processador;
    \item \textbf{Limitar o \textit{namespace}}, criando um LimitRange com o máximo de processador e de memória por \textit{container};
    \item \textbf{Regras de rede}, aplicando uma das duas NetworkPolicies predefinidas, que isolam cada base de dados para só aceitar ligações do seu microsserviço.
 \end{itemize}
@@ -75,9 +75,9 @@ As regras de segurança serão verificadas no código do Orquestrador e não pel
    \item a ação é uma das ações permitidas e tem apenas os campos esperados;
    \item nas ações que mudam as réplicas, os recursos ou o HPA, o alvo é um dos três componentes da aplicação (a API Gateway, a Autenticação e a Frota) e nunca o próprio Orquestrador, as bases de dados, o \textit{Ollama} ou os Secrets;
    \item as NetworkPolicies são sempre uma das duas predefinidas, que só restringem as ligações às bases de dados e nunca abrem acessos novos;
-   \item os máximos de um LimitRange nunca ficam abaixo do maior limite que o Helm Chart dá aos componentes, para não impedir o \textit{MySQL} ou o \textit{Ollama} de voltarem a arrancar;
-   \item a alteração fica dentro dos limites definidos: entre uma e cinco réplicas e, nos recursos de um componente, no máximo um núcleo e 1 GB por \textit{container}, com os valores reservados nunca acima dos máximos;
-% [entrega final] \item nada é apagado;
+   \item os máximos de um LimitRange nunca ficam abaixo do maior limite que o Helm Chart dá aos componentes, para não impedir o \textit{MySQL} ou o \textit{Ollama} de voltarem a arrancar, nem abaixo do máximo permitido nos recursos de um componente;
+   \item a alteração fica dentro dos limites definidos: entre uma e cinco réplicas, no HPA uma percentagem de processador entre 10\% e 90\% e o mínimo de réplicas nunca acima do máximo e, nos recursos de um componente, no mínimo 10 milésimos de núcleo e 64 MB e no máximo um núcleo e 1 GB por \textit{container}, com os valores reservados nunca acima dos máximos;
+% [entrega final] \item nada é apagado, exceto o HPA de um componente, quando o administrador desativa o escalamento automático;
    \item um componente com escalamento automático não é escalado à mão, porque o HPA desfaria a alteração. Nesse caso, a ação é recusada e o administrador é aconselhado a alterar o HPA.
 \end{itemize}
 
@@ -91,4 +91,4 @@ O Orquestrador usará o cliente oficial do \textit{Kubernetes} para \textit{Node
 
 Antes de aplicar, o Orquestrador fará um teste no próprio servidor do \textit{Kubernetes} (\textit{dry-run}), que valida a alteração sem a gravar.
 % [entrega final] Se o teste falhar, a alteração não é feita e o erro é devolvido ao administrador.
-Por fim, as permissões da ServiceAccount limitarão o que o Orquestrador poderá fazer, mesmo que o código tenha um erro. Só poderá ler e alterar os Deployments, e ler, criar e alterar os HPA, os LimitRanges e as NetworkPolicies do \textit{namespace} da Orbi, e não terá acesso aos Secrets, a outros \textit{namespaces} nem à remoção de objetos.
+Por fim, as permissões da ServiceAccount limitarão o que o Orquestrador poderá fazer, mesmo que o código tenha um erro. Só poderá ler e alterar os Deployments, ler, criar e alterar os HPA, os LimitRanges e as NetworkPolicies do \textit{namespace} da Orbi, e remover os HPA, para desativar o escalamento automático. Não terá acesso aos Secrets nem a outros \textit{namespaces}, e não poderá remover nenhum outro objeto.
