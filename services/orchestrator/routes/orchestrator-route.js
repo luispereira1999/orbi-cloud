@@ -1,0 +1,134 @@
+/**
+ * Contém as assinaturas das rotas do Orquestrador (só para o administrador).
+ *
+ * @updatedAt  22-11-2026
+ */
+
+
+const express = require('express');
+const router = express.Router();
+
+const orchestratorController = require('../controllers/orchestrator-controller');
+const { checkToken, checkRole } = require('../middlewares/auth-middleware');
+
+
+/**
+ * @openapi
+ * /api/orchestrator/plan:
+ *   post:
+ *     tags: [Orquestrador]
+ *     summary: Criar o plano de uma instrução
+ *     description: >
+ *       O modelo de linguagem traduz a instrução numa ação, que é validada pelas regras de segurança e pelo cluster (dry-run), sem alterar nada.
+ *       Uma ação recusada também é um plano, com 'allowed' a false e o motivo em 'reason'. Por agora, só a ação de escalar.
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           example: { instruction: 'Escala a frota para 3 réplicas' }
+ *     responses:
+ *       200:
+ *         description: Plano criado (a ação pode ter sido permitida ou recusada).
+ *         content:
+ *           application/json:
+ *             example:
+ *               status: 200
+ *               success: true
+ *               message: 'Plano criado.'
+ *               data:
+ *                 - instruction: 'Escala a frota para 3 réplicas'
+ *                   action: { action: 'scale', component: 'fleet', replicas: 3 }
+ *                   allowed: true
+ *                   manifest: { apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'fleet', namespace: 'orbi' }, spec: { replicas: 3 } }
+ *                   currentValue: 1
+ *                   newValue: 3
+ *       400:
+ *         description: A instrução não foi preenchida ou é demasiado longa.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FailureResponse' }
+ *             example: { status: 400, success: false, message: 'A instrução não foi preenchida.' }
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       502:
+ *         description: O modelo de linguagem devolveu uma resposta inválida.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FailureResponse' }
+ *             example: { status: 502, success: false, message: 'O modelo de linguagem devolveu uma resposta inválida.' }
+ *       503:
+ *         description: O modelo de linguagem ou o cluster Kubernetes estão indisponíveis.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FailureResponse' }
+ *             example: { status: 503, success: false, message: 'O modelo de linguagem está indisponível.' }
+ *       504:
+ *         description: O modelo de linguagem não respondeu dentro do tempo limite.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FailureResponse' }
+ *             example: { status: 504, success: false, message: 'O modelo de linguagem demorou demasiado tempo a responder.' }
+ */
+router.post('/plan', [checkToken, checkRole('admin')], orchestratorController.createPlan);
+
+
+/**
+ * @openapi
+ * /api/orchestrator/apply:
+ *   post:
+ *     tags: [Orquestrador]
+ *     summary: Aplicar a ação de um plano
+ *     description: >
+ *       Recebe a ação do plano, volta a validá-la (o cluster pode ter mudado) e, se for permitida, aplica-a no cluster.
+ *       Só se usa a ação: o manifesto é construído outra vez, a partir dela. Cada alteração aplicada fica nos registos do serviço, com o administrador que a pediu.
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           example: { action: { action: 'scale', component: 'fleet', replicas: 3 } }
+ *     responses:
+ *       200:
+ *         description: A alteração foi aplicada.
+ *         content:
+ *           application/json:
+ *             example:
+ *               status: 200
+ *               success: true
+ *               message: 'A alteração foi aplicada.'
+ *               data:
+ *                 - action: { action: 'scale', component: 'fleet', replicas: 3 }
+ *                   allowed: true
+ *                   manifest: { apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'fleet', namespace: 'orbi' }, spec: { replicas: 3 } }
+ *                   currentValue: 1
+ *                   newValue: 3
+ *       400:
+ *         description: A ação não foi enviada, ou não é permitida (o motivo vem na mensagem).
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FailureResponse' }
+ *             example: { status: 400, success: false, message: 'O número de réplicas tem de estar entre 1 e 5.' }
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       502:
+ *         description: O cluster recusou a alteração.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FailureResponse' }
+ *             example: { status: 502, success: false, message: 'O cluster recusou a alteração.' }
+ *       503:
+ *         description: O cluster Kubernetes está indisponível.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FailureResponse' }
+ *             example: { status: 503, success: false, message: 'O cluster Kubernetes está indisponível.' }
+ */
+router.post('/apply', [checkToken, checkRole('admin')], orchestratorController.applyPlan);
+
+
+module.exports = router;

@@ -1,7 +1,7 @@
 /**
  * Cria o servidor, define as configurações iniciais e as rotas.
  *
- * @updatedAt  21-11-2026
+ * @updatedAt  22-11-2026
  */
 
 
@@ -20,8 +20,10 @@ app.use(express.json());
 // rotas
 const defaultRoute = require('./routes/default-route');
 const healthRoute = require('./routes/health-route');
+const orchestratorRoute = require('./routes/orchestrator-route');
 
 app.use('/api', defaultRoute);
+app.use('/api/orchestrator', orchestratorRoute);
 
 // verificações de saúde do Kubernetes (ficam fora de '/api', porque não passam pelo gateway)
 app.use('/health', healthRoute);
