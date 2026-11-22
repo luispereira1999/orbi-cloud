@@ -7,7 +7,7 @@
  * Os componentes repetidos noutros microsserviços (ex: 'FailureResponse') têm de ter exatamente o mesmo conteúdo,
  * senão o 'npm run api-docs' do gateway falha.
  *
- * @updatedAt  21-11-2026
+ * @updatedAt  22-11-2026
  */
 
 
@@ -41,6 +41,27 @@ const definition = {
                status: { type: 'integer', example: 400 },
                success: { type: 'boolean', example: false },
                message: { type: 'string' }
+            }
+         }
+      },
+      // iguais aos dos outros microsserviços (senão o 'npm run api-docs' do gateway falha)
+      responses: {
+         Unauthorized: {
+            description: 'O token não foi enviado, expirou ou é inválido, o utilizador foi removido, ou o perfil do token já não é o atual (verificado pelo gateway).',
+            content: {
+               'application/json': {
+                  schema: { $ref: '#/components/schemas/FailureResponse' },
+                  example: { status: 401, success: false, message: 'O token não foi enviado.' }
+               }
+            }
+         },
+         Forbidden: {
+            description: 'O perfil do utilizador não pode usar esta rota.',
+            content: {
+               'application/json': {
+                  schema: { $ref: '#/components/schemas/FailureResponse' },
+                  example: { status: 403, success: false, message: 'Não tem permissão para esta operação.' }
+               }
             }
          }
       }
