@@ -20,7 +20,7 @@ Para interpretar as instruções, o Orquestrador usará um modelo de linguagem g
 % [entrega final] Como a resposta pode demorar mais do que os outros pedidos, a API Gateway dará mais tempo às rotas do Orquestrador.
 O Orquestrador comunicará com o \textit{Ollama} através de uma API compatível com a da \textit{OpenAI}, por isso trocar de modelo ou passar para um serviço na \textit{cloud} será só uma alteração de configuração.
 
-O modelo não terá acesso ao \textit{cluster}. A sua única tarefa será transformar o texto numa ação estruturada, em JSON (um formato de texto para dados estruturados). O pedido ao modelo descreverá os componentes da Orbi, com os nomes em português que o administrador pode usar (por exemplo, "frota" ou "bicicletas" para a Frota), e as ações permitidas. A resposta será obrigada a seguir um esquema fixo, por isso o modelo não pode inventar campos nem devolver texto solto.
+O modelo não terá acesso ao \textit{cluster}. A sua única tarefa será transformar o texto numa ação estruturada, em JSON (um formato de texto para dados estruturados). Cada pedido ao modelo terá duas partes: a instrução do administrador e as instruções fixas do Orquestrador, que descreverão os componentes da Orbi, com os nomes em português que o administrador pode usar (por exemplo, "frota" ou "bicicletas" para a Frota), e as ações permitidas. A resposta será obrigada a seguir um esquema fixo, por isso o modelo não pode inventar campos nem devolver texto solto.
 % [entrega final] (exemplo comentado na especificação)
 % Por exemplo, a instrução "Escala o serviço da frota para 4 réplicas" dará origem a esta ação:
 %
