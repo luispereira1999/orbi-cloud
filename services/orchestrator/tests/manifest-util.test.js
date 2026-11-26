@@ -3,16 +3,20 @@
  *
  * O namespace vem do 'tests/setup.js' (KUBERNETES_NAMESPACE=orbi).
  *
- * @updatedAt  21-11-2026
+ * @updatedAt  26-11-2026
  */
 
 
 const { buildManifest } = require('../utils/manifest-util');
 
 
+// o que o 'plan-service' leria do cluster: um componente sem escalamento automático
+const noHpa = { hpa: null };
+
+
 describe('buildManifest: escalar', () => {
    test('constrói a alteração às réplicas do Deployment do componente', () => {
-      expect(buildManifest({ action: 'scale', component: 'fleet', replicas: 4 })).toEqual({
+      expect(buildManifest({ action: 'scale', component: 'fleet', replicas: 4 }, noHpa)).toEqual({
          apiVersion: 'apps/v1',
          kind: 'Deployment',
          metadata: { name: 'fleet', namespace: 'orbi' },
@@ -21,14 +25,47 @@ describe('buildManifest: escalar', () => {
    });
 
    test.each(['gateway', 'auth', 'fleet'])('o Deployment tem o nome do componente (%s)', (component) => {
-      expect(buildManifest({ action: 'scale', component: component, replicas: 2 }).metadata.name).toBe(component);
+      expect(buildManifest({ action: 'scale', component: component, replicas: 2 }, noHpa).metadata.name).toBe(component);
+   });
+});
+
+
+describe('buildManifest: HPA', () => {
+   const action = { action: 'hpa', component: 'fleet', minReplicas: 2, maxReplicas: 4, cpuPercent: 60 };
+
+   test('constrói o HPA completo do Deployment do componente', () => {
+      expect(buildManifest(action, noHpa)).toEqual({
+         apiVersion: 'autoscaling/v2',
+         kind: 'HorizontalPodAutoscaler',
+         metadata: { name: 'fleet', namespace: 'orbi' },
+         spec: {
+            scaleTargetRef: { apiVersion: 'apps/v1', kind: 'Deployment', name: 'fleet' },
+            minReplicas: 2,
+            maxReplicas: 4,
+            metrics: [{
+               type: 'Resource',
+               resource: { name: 'cpu', target: { type: 'Utilization', averageUtilization: 60 } }
+            }]
+         }
+      });
+   });
+
+   test.each(['gateway', 'auth', 'fleet'])('um HPA novo fica com o nome do componente (%s)', (component) => {
+      expect(buildManifest({ ...action, component: component }, noHpa).metadata.name).toBe(component);
+   });
+
+   test('um HPA que já existe mantém o nome (ex: o do Helm Chart)', () => {
+      const manifest = buildManifest({ ...action, component: 'gateway' }, { hpa: { name: 'orbi-gateway' } });
+
+      expect(manifest.metadata.name).toBe('orbi-gateway');
+      expect(manifest.spec.scaleTargetRef.name).toBe('gateway');
    });
 });
 
 
 describe('buildManifest: ações desconhecidas', () => {
    test('lança um erro (as regras de segurança já as deviam ter recusado)', () => {
-      expect(() => buildManifest({ action: 'delete', component: 'fleet' })).toThrow('Não há manifesto para a ação \'delete\'.');
+      expect(() => buildManifest({ action: 'delete', component: 'fleet' }, noHpa)).toThrow('Não há manifesto para a ação \'delete\'.');
    });
 });
 
@@ -52,7 +89,7 @@ describe('configuração', () => {
       jest.isolateModules(() => {
          const { buildManifest: build } = require('../utils/manifest-util');
 
-         expect(build({ action: 'scale', component: 'auth', replicas: 2 }).metadata.namespace).toBe('outro');
+         expect(build({ action: 'scale', component: 'auth', replicas: 2 }, noHpa).metadata.namespace).toBe('outro');
       });
    });
 });

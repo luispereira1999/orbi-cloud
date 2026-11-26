@@ -4,12 +4,13 @@
  * O manifesto é a descrição (em JSON) do objeto que vai ser criado ou alterado no cluster.
  * É construído aqui a partir da ação: o modelo de linguagem só escolhe a ação, nunca escreve o manifesto.
  *
- * Os manifestos são parciais: só têm os campos que a ação altera.
+ * Os manifestos só têm os campos que o Orquestrador gere (ex: no escalar, só as réplicas).
  * São aplicados com o 'server-side apply' do Kubernetes, que junta estes campos ao objeto que já existe.
+ * O do HPA tem sempre todos os campos, porque a lista 'metrics' é substituída por inteiro.
  *
  * Só se constrói o manifesto de uma ação que já passou nas regras de segurança ('guardrails-util').
  *
- * @updatedAt  21-11-2026
+ * @updatedAt  26-11-2026
  */
 
 
@@ -28,10 +29,11 @@ module.exports = {
    /**
     * Construir o manifesto Kubernetes de uma ação.
     *
-    * @param   Object  action  ação já validada (ex: { action: 'scale', component: 'fleet', replicas: 4 })
-    * @return  Object: manifesto parcial do objeto a alterar (apiVersion, kind, metadata e os campos alterados)
+    * @param   Object  action   ação já validada (ex: { action: 'scale', component: 'fleet', replicas: 4 })
+    * @param   Object  cluster  o que o 'plan-service' leu do cluster: { hpa } (o HPA do componente, ou null)
+    * @return  Object: manifesto do objeto a criar ou alterar, só com os campos que o Orquestrador gere
     */
-   buildManifest: (action) => {
+   buildManifest: (action, cluster) => {
       switch (action.action) {
          // escalar: muda o número de réplicas do Deployment do componente
          case 'scale':
@@ -44,6 +46,38 @@ module.exports = {
                },
                spec: {
                   replicas: action.replicas
+               }
+            };
+
+         // HPA: cria ou altera o escalamento automático do Deployment do componente
+         // (com todos os campos, porque a lista 'metrics' é substituída por inteiro)
+         case 'hpa':
+            return {
+               apiVersion: 'autoscaling/v2',
+               kind: 'HorizontalPodAutoscaler',
+               metadata: {
+                  // se já houver um HPA para o Deployment (ex: o do Helm Chart), mantém-se o nome dele, senão o HPA novo fica com o nome do componente
+                  name: cluster.hpa?.name ?? action.component,
+                  namespace: namespace
+               },
+               spec: {
+                  scaleTargetRef: {
+                     apiVersion: 'apps/v1',
+                     kind: 'Deployment',
+                     name: action.component
+                  },
+                  minReplicas: action.minReplicas,
+                  maxReplicas: action.maxReplicas,
+                  metrics: [{
+                     type: 'Resource',
+                     resource: {
+                        name: 'cpu',
+                        target: {
+                           type: 'Utilization',
+                           averageUtilization: action.cpuPercent
+                        }
+                     }
+                  }]
                }
             };
 
