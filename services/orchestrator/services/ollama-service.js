@@ -129,6 +129,16 @@ function parseAction(body) {
             component: action.component
          };
 
+      case 'resources':
+         return {
+            action: action.action,
+            component: action.component,
+            cpuRequest: action.cpuRequest,
+            cpuLimit: action.cpuLimit,
+            memoryRequest: action.memoryRequest,
+            memoryLimit: action.memoryLimit
+         };
+
       // pedidos não reconhecidos ('unsupported'): basta a ação, que as regras de segurança recusam logo
       default:
          return {

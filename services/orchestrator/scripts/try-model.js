@@ -5,7 +5,8 @@
  * e quanto tempo demorou. Não altera nada no cluster: só faz pedidos ao Ollama.
  *
  * Como não lê o cluster, as regras de segurança são verificadas como se nenhum componente tivesse HPA:
- * nas ações HPA, os valores não ditos são completados com os de um HPA novo (como faz o 'plan-service').
+ * nas ações HPA, os valores não ditos são completados com os de um HPA novo (como faz o 'plan-service'),
+ * e nas de mudar recursos com uns recursos de exemplo.
  * Uma frase está certa quando a tradução do modelo é a esperada; nas que devem ser recusadas, quando é recusada;
  * e nas que não são ações (ex: desligar um componente), quando o modelo responde 'unsupported'.
  *
@@ -66,8 +67,20 @@ const cases = [
    { text: 'Desativa o escalamento automático do gateway', action: { action: 'hpaOff', component: 'gateway' } },
    { text: 'Remove o HPA da frota', action: { action: 'hpaOff', component: 'fleet' } },
    { text: 'Desliga o autoscaling da autenticação', action: { action: 'hpaOff', component: 'auth' } },
-   { text: 'Desativa o HPA do orquestrador', refused: true }
+   { text: 'Desativa o HPA do orquestrador', refused: true },
+
+   // mudar recursos (os valores não ditos completam-se com uns recursos de exemplo: 100m, 500m, 128 MiB e 256 MiB)
+   { text: 'Põe a frota com meio núcleo de processador máximo', action: { action: 'resources', component: 'fleet', cpuRequest: null, cpuLimit: 500, memoryRequest: null, memoryLimit: null } },
+   { text: 'Reserva 128 MB de memória para o gateway', action: { action: 'resources', component: 'gateway', cpuRequest: null, cpuLimit: null, memoryRequest: 128, memoryLimit: null } },
+   { text: 'A autenticação deve ter no máximo 1 GB de memória e 1 núcleo', action: { action: 'resources', component: 'auth', cpuRequest: null, cpuLimit: 1000, memoryRequest: null, memoryLimit: 1024 } },
+   { text: 'Muda os recursos da frota: 100m de CPU reservado e 300m de limite', action: { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 300, memoryRequest: null, memoryLimit: null } },
+   { text: 'Dá 4 núcleos à frota', refused: true },
+   { text: 'Põe o ollama com 2 GB de memória', refused: true },
+   { text: 'Põe o escalamento automático da autenticação a 60% do processador', action: { action: 'hpa', component: 'auth', minReplicas: null, maxReplicas: null, cpuPercent: 60 } }
 ];
+
+// recursos de exemplo de um Deployment, para completar as ações de mudar recursos (como faz o 'plan-service')
+const exampleResources = { cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 };
 
 
 /**
@@ -95,7 +108,7 @@ async function main() {
       const seconds = (Date.now() - start) / 1000;
       times.push(seconds);
 
-      const check = checkAction(completeAction(action), { hpa: null });
+      const check = checkAction(completeAction(action), { hpa: null, resources: exampleResources });
       let ok;
       if (testCase.unsupported)
          ok = action.action === 'unsupported';
@@ -122,13 +135,16 @@ async function main() {
 
 
 /**
- * Completar os valores não ditos de uma ação HPA com os de um HPA novo (como se o componente ainda não tivesse HPA).
- * As outras ações ficam como estão.
+ * Completar os valores não ditos de uma ação: no HPA, com os de um HPA novo (como se o componente ainda não tivesse HPA);
+ * nos recursos, com os recursos de exemplo. As outras ações ficam como estão.
  *
  * @param   Object  action  ação devolvida pelo modelo
  * @return  Object: a ação completa
  */
 function completeAction(action) {
+   if (action.action === 'resources')
+      return Object.fromEntries(Object.entries(action).map(([field, value]) => [field, value ?? exampleResources[field] ?? value]));
+
    if (action.action !== 'hpa')
       return action;
 

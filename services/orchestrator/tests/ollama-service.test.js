@@ -89,6 +89,14 @@ describe('interpretInstruction', () => {
       expect(result.value).toEqual({ action: 'hpaOff', component: 'gateway' });
    });
 
+   test('ao mudar recursos, devolve só os campos dos recursos, com os valores não ditos a null', async () => {
+      mockModelResponse('{"action": "resources", "component": "fleet", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null, "cpuRequest": null, "cpuLimit": 500, "memoryRequest": null, "memoryLimit": 512}');
+
+      const result = await interpretInstruction('Põe a frota com meio núcleo e 512 MB de memória máxima');
+
+      expect(result.value).toEqual({ action: 'resources', component: 'fleet', cpuRequest: null, cpuLimit: 500, memoryRequest: null, memoryLimit: 512 });
+   });
+
    test('num pedido não reconhecido, devolve só a ação e o componente', async () => {
       mockModelResponse('{"action": "unsupported", "component": "", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}');
 
