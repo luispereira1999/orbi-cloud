@@ -11,14 +11,6 @@
 const KubernetesService = require('./kubernetes-service');
 
 
-// nomes dos componentes para as mensagens ao administrador
-const componentNames = {
-   gateway: 'A API Gateway',
-   auth: 'A Autenticação',
-   fleet: 'A Frota'
-};
-
-
 module.exports = {
    /**
     * Verificar as regras que dependem do estado do cluster.

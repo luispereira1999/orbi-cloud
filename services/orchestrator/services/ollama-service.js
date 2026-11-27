@@ -10,7 +10,7 @@
  *   - 'ModelUnavailableError': o Ollama está desligado ou respondeu com um erro (ex: o modelo não existe);
  *   - 'ModelResponseError': a resposta não é o JSON esperado.
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -39,7 +39,7 @@ module.exports = {
     * A ação ainda não foi validada: tem de passar depois pelas regras de segurança.
     *
     * @param   String  instruction  instrução do administrador (ex: 'Escala a frota para 3 réplicas')
-    * @return  Object: { value: ação no formato { action, component, replicas } }
+    * @return  Object: { value: ação, só com os campos da ação escolhida (ex: { action, component, replicas }) }
     */
    interpretInstruction: async (instruction) => {
       let response;
@@ -79,18 +79,18 @@ module.exports = {
       if (!response.ok)
          throw createError('ModelUnavailableError', `O Ollama respondeu ${response.status}.`);
 
-      // obtém a resposta do modelo, só com os campos do esquema (se não for o JSON esperado, lança 'ModelResponseError')
+      // obtém a resposta do modelo, só com os campos da ação escolhida (se não for o JSON esperado, lança 'ModelResponseError')
       return { 'value': parseAction(await response.json()) };
    }
 };
 
 
 /**
- * Ler a ação da resposta do modelo, só com os campos do esquema.
+ * Ler a ação da resposta do modelo, só com os campos da ação escolhida.
  * Se a resposta não for o JSON esperado, lança um erro 'ModelResponseError'.
  *
  * @param   Object  body  corpo da resposta do Ollama (formato da OpenAI: { choices: [{ message: { content } }] })
- * @return  Object: ação { action, component, replicas }
+ * @return  Object: ação, só com os campos da ação escolhida
  */
 function parseAction(body) {
    const content = body?.choices?.[0]?.message?.content;
@@ -105,13 +105,33 @@ function parseAction(body) {
    if (!action || typeof action !== 'object' || typeof action.action !== 'string')
       throw createError('ModelResponseError', 'A resposta do modelo não tem o formato esperado.');
 
-   // só os campos do esquema (um campo a mais seria recusado pelas regras de segurança)
-   return {
-      action: action.action,
-      component: action.component,
-      replicas: action.replicas
-   };
+   // só os campos da ação escolhida (um campo a mais seria recusado pelas regras de segurança)
+   switch (action.action) {
+      case 'scale':
+         return {
+            action: action.action,
+            component: action.component,
+            replicas: action.replicas
+         };
+
+      case 'hpa':
+         return {
+            action: action.action,
+            component: action.component,
+            minReplicas: action.minReplicas,
+            maxReplicas: action.maxReplicas,
+            cpuPercent: action.cpuPercent
+         };
+
+      // pedidos não reconhecidos ('unsupported'): basta a ação, que as regras de segurança recusam logo
+      default:
+         return {
+            action: action.action,
+            component: action.component
+         };
+   }
 }
+
 
 /**
  * Criar um erro com um nome próprio, para o controller saber que resposta dar.

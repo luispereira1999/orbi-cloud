@@ -4,7 +4,7 @@
  * O 'fetch' é substituído por um falso: não há rede nem modelo.
  * O endereço, o modelo e o tempo limite vêm do 'tests/setup.js'.
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -63,6 +63,30 @@ describe('interpretInstruction', () => {
       const result = await interpretInstruction('Escala a frota para 3 réplicas');
 
       expect(result.value).toEqual({ action: 'scale', component: 'fleet', replicas: 3 });
+   });
+
+   test('no escalar, devolve só as réplicas (sem os campos do HPA)', async () => {
+      mockModelResponse('{"action": "scale", "component": "fleet", "replicas": 3, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}');
+
+      const result = await interpretInstruction('Escala a frota para 3 réplicas');
+
+      expect(result.value).toEqual({ action: 'scale', component: 'fleet', replicas: 3 });
+   });
+
+   test('no HPA, devolve só os campos do HPA, com os valores não ditos a null', async () => {
+      mockModelResponse('{"action": "hpa", "component": "gateway", "replicas": null, "minReplicas": null, "maxReplicas": 4, "cpuPercent": 60}');
+
+      const result = await interpretInstruction('Põe o gateway a escalar sozinho até 4 réplicas a 60%');
+
+      expect(result.value).toEqual({ action: 'hpa', component: 'gateway', minReplicas: null, maxReplicas: 4, cpuPercent: 60 });
+   });
+
+   test('num pedido não reconhecido, devolve só a ação e o componente', async () => {
+      mockModelResponse('{"action": "unsupported", "component": "", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}');
+
+      const result = await interpretInstruction('Reinicia a autenticação');
+
+      expect(result.value).toEqual({ action: 'unsupported', component: '' });
    });
 
    test('com o Ollama desligado lança um ModelUnavailableError', async () => {
