@@ -1,23 +1,24 @@
 /**
  * Testes unitários dos passos que validam e aplicam uma ação (comuns ao '/plan' e ao '/apply').
  *
- * O cluster é substituído por um falso ('kubernetes-service' e 'cluster-rules-service').
- * As regras sem rede ('guardrails-util') e o manifesto ('manifest-util') são os verdadeiros.
+ * O cluster é substituído por um falso ('kubernetes-service').
+ * As regras de segurança ('guardrails-util') e o manifesto ('manifest-util') são os verdadeiros.
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
-jest.mock('../services/kubernetes-service', () => ({ getReplicas: jest.fn(), applyManifest: jest.fn() }));
-jest.mock('../services/cluster-rules-service', () => ({ checkClusterRules: jest.fn() }));
+jest.mock('../services/kubernetes-service', () => ({ getHpas: jest.fn(), getReplicas: jest.fn(), applyManifest: jest.fn() }));
 
 const KubernetesService = require('../services/kubernetes-service');
-const ClusterRulesService = require('../services/cluster-rules-service');
 const { checkPlan, applyPlan } = require('../services/plan-service');
 
 
 const action = { action: 'scale', component: 'fleet', replicas: 3 };
 const manifest = { apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'fleet', namespace: 'orbi' }, spec: { replicas: 3 } };
+
+// HPA como o 'getHpas' o devolve
+const fleetHpa = { name: 'fleet', minReplicas: 2, maxReplicas: 4, cpuPercent: 60 };
 
 /**
  * Criar um erro como os do cliente do Kubernetes, com o código HTTP.
@@ -31,37 +32,48 @@ function apiError(code) {
    return error;
 }
 
+/**
+ * Criar uma ação HPA, com os valores que o administrador disse (os outros a null).
+ *
+ * @param   Object  fields  campos a mudar (ex: { maxReplicas: 4 })
+ * @return  Object: a ação HPA
+ */
+function hpaAction(fields) {
+   return { action: 'hpa', component: 'fleet', minReplicas: null, maxReplicas: null, cpuPercent: null, ...fields };
+}
 
-describe('checkPlan', () => {
-   beforeEach(() => {
-      ClusterRulesService.checkClusterRules.mockResolvedValue({ value: { allowed: true } });
-      KubernetesService.getReplicas.mockResolvedValue({ value: 1 });
-      KubernetesService.applyManifest.mockResolvedValue({ value: {} });
-   });
 
-   test('uma ação permitida devolve o manifesto, o valor atual e o novo, depois do dry-run', async () => {
+beforeEach(() => {
+   KubernetesService.getHpas.mockResolvedValue({ value: [] });
+   KubernetesService.getReplicas.mockResolvedValue({ value: 1 });
+   KubernetesService.applyManifest.mockResolvedValue({ value: {} });
+});
+
+
+describe('checkPlan: escalar', () => {
+   test('uma ação permitida devolve a ação, o manifesto, o valor atual e o novo, depois do dry-run', async () => {
       const result = await checkPlan(action);
 
-      expect(result.value).toEqual({ allowed: true, manifest: manifest, currentValue: 1, newValue: 3 });
+      expect(result.value).toEqual({ allowed: true, action: action, manifest: manifest, currentValue: 1, newValue: 3 });
+      expect(KubernetesService.getHpas).toHaveBeenCalledWith('fleet');
       expect(KubernetesService.getReplicas).toHaveBeenCalledWith('fleet');
       expect(KubernetesService.applyManifest).toHaveBeenCalledWith(manifest, true);
    });
 
-   test('uma ação recusada pelas regras sem rede não pergunta nada ao cluster', async () => {
+   test('uma ação recusada pelas regras de segurança não faz o dry-run', async () => {
       const result = await checkPlan({ action: 'scale', component: 'fleet', replicas: 50 });
 
       expect(result.value).toEqual({ allowed: false, reason: 'O número de réplicas tem de estar entre 1 e 5.' });
-      expect(ClusterRulesService.checkClusterRules).not.toHaveBeenCalled();
+      expect(KubernetesService.getReplicas).not.toHaveBeenCalled();
       expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
    });
 
-   test('uma ação recusada pelas regras do cluster (HPA) não faz o dry-run', async () => {
-      ClusterRulesService.checkClusterRules.mockResolvedValue({ value: { allowed: false, reason: 'A Frota tem escalamento automático (HPA). Altere o HPA em vez das réplicas.' } });
+   test('um componente com HPA não se escala à mão (e não faz o dry-run)', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [fleetHpa] });
 
       const result = await checkPlan(action);
 
-      expect(result.value.allowed).toBe(false);
-      expect(result.value.reason).toMatch('HPA');
+      expect(result.value).toEqual({ allowed: false, reason: 'A Frota tem escalamento automático (HPA). Altere o HPA em vez das réplicas.' });
       expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
    });
 
@@ -93,19 +105,113 @@ describe('checkPlan', () => {
 });
 
 
-describe('applyPlan', () => {
-   beforeEach(() => {
-      ClusterRulesService.checkClusterRules.mockResolvedValue({ value: { allowed: true } });
-      KubernetesService.getReplicas.mockResolvedValue({ value: 1 });
-      KubernetesService.applyManifest.mockResolvedValue({ value: {} });
+describe('checkPlan: HPA', () => {
+   test('sem HPA, cria um novo: o mínimo e o processador ficam com os valores de omissão', async () => {
+      const result = await checkPlan(hpaAction({ maxReplicas: 4 }));
+
+      expect(result.value.allowed).toBe(true);
+      expect(result.value.action).toEqual({ action: 'hpa', component: 'fleet', minReplicas: 1, maxReplicas: 4, cpuPercent: 70 });
+      expect(result.value.currentValue).toBeNull();
+      expect(result.value.newValue).toEqual({ minReplicas: 1, maxReplicas: 4, cpuPercent: 70 });
+      expect(result.value.manifest.metadata.name).toBe('fleet');
+      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(result.value.manifest, true);
    });
 
+   test('sem HPA e sem o máximo, recusa (o máximo tem de ser dito)', async () => {
+      const result = await checkPlan(hpaAction({ cpuPercent: 50 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'Diga o número máximo de réplicas.' });
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+
+   test('com HPA, os valores não ditos ficam como estão', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [fleetHpa] });
+
+      const result = await checkPlan(hpaAction({ cpuPercent: 80 }));
+
+      expect(result.value.action).toEqual({ action: 'hpa', component: 'fleet', minReplicas: 2, maxReplicas: 4, cpuPercent: 80 });
+      expect(result.value.currentValue).toEqual({ minReplicas: 2, maxReplicas: 4, cpuPercent: 60 });
+      expect(result.value.newValue).toEqual({ minReplicas: 2, maxReplicas: 4, cpuPercent: 80 });
+   });
+
+   test('com HPA, mantém o nome do HPA que já existe (ex: o do Helm Chart)', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [{ ...fleetHpa, name: 'orbi-fleet' }] });
+
+      const result = await checkPlan(hpaAction({ maxReplicas: 5 }));
+
+      expect(result.value.manifest.metadata.name).toBe('orbi-fleet');
+      expect(result.value.manifest.spec.scaleTargetRef.name).toBe('fleet');
+   });
+
+   test('com um HPA sem a métrica do processador, o processador não dito fica com o de omissão', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [{ ...fleetHpa, cpuPercent: null }] });
+
+      const result = await checkPlan(hpaAction({ maxReplicas: 3 }));
+
+      expect(result.value.action.cpuPercent).toBe(70);
+   });
+
+   test('recusa se o mínimo do HPA atual ficar acima do máximo dito', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [fleetHpa] });
+
+      const result = await checkPlan(hpaAction({ maxReplicas: 1 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O mínimo de réplicas não pode ser maior do que o máximo.' });
+   });
+
+   test('recusa com dois HPA para o mesmo Deployment (não se sabe qual alterar)', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [fleetHpa, { ...fleetHpa, name: 'fleet-2' }] });
+
+      const result = await checkPlan(hpaAction({ maxReplicas: 3 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O componente \'fleet\' tem mais do que um HPA: não se sabe qual alterar.' });
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+
+   test('recusa se o Deployment não existir no cluster', async () => {
+      KubernetesService.getReplicas.mockResolvedValue({ value: null });
+
+      const result = await checkPlan(hpaAction({ maxReplicas: 3 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O componente \'fleet\' não existe no cluster.' });
+   });
+
+   test('uma ação já completa (a do plano, no /apply) fica igual', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [fleetHpa] });
+      const full = hpaAction({ minReplicas: 1, maxReplicas: 3, cpuPercent: 50 });
+
+      const result = await checkPlan(full);
+
+      expect(result.value.action).toEqual(full);
+   });
+});
+
+
+describe('checkPlan: ações inválidas', () => {
+   test.each([null, undefined, 'scale'])('uma ação que não é um objeto é recusada (%p)', async (invalid) => {
+      const result = await checkPlan(invalid);
+
+      expect(result.value).toEqual({ allowed: false, reason: 'A ação não é permitida.' });
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+});
+
+
+describe('applyPlan', () => {
    test('faz o dry-run e depois aplica a sério', async () => {
       const result = await applyPlan(action);
 
       expect(result.value.allowed).toBe(true);
       expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(1, manifest, true);
       expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, manifest, false);
+   });
+
+   test('aplica o HPA completo', async () => {
+      const result = await applyPlan(hpaAction({ maxReplicas: 4 }));
+
+      expect(result.value.allowed).toBe(true);
+      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false);
+      expect(result.value.manifest.spec).toMatchObject({ minReplicas: 1, maxReplicas: 4 });
    });
 
    test('uma ação recusada não é aplicada', async () => {

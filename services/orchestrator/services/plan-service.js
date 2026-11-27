@@ -2,22 +2,23 @@
  * Contém os passos que validam uma ação e a aplicam no cluster, comuns ao '/plan' e ao '/apply'.
  *
  * Validar uma ação:
- *   1. as regras de segurança que só olham para a ação ('guardrails-util', sem rede);
- *   2. as regras que dependem do cluster (ex: um componente com HPA não se escala à mão);
- *   3. o valor atual no cluster (ex: as réplicas de agora), que também confirma que o objeto existe;
- *   4. o manifesto, construído a partir da ação;
- *   5. o dry-run: o cluster valida a alteração sem a fazer.
+ *   1. ler os HPA do componente no cluster (o nome e os valores atuais; com dois para o mesmo Deployment, recusa);
+ *   2. completar a ação (ex: no HPA, os valores não ditos ficam com os do HPA atual ou os de omissão);
+ *   3. as regras de segurança ('guardrails-util', sem rede), com a ação completa e o que se leu do cluster;
+ *   4. confirmar que o Deployment existe (no escalar, dá também as réplicas atuais);
+ *   5. o manifesto, construído a partir da ação completa;
+ *   6. o dry-run: o cluster valida a alteração sem a fazer.
  *
+ * O plano devolve a ação completa (ex: no HPA, com os valores não ditos preenchidos): é essa que o '/apply' recebe de volta.
  * O manifesto é sempre construído aqui, a partir da ação: um manifesto enviado pelo cliente nunca é usado.
  * Todas as funções devolvem um objeto { value }.
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
 const KubernetesService = require('./kubernetes-service');
-const ClusterRulesService = require('./cluster-rules-service');
-const { checkAction } = require('../utils/guardrails-util');
+const { checkAction, defaultHpaMinReplicas, defaultCpuPercent } = require('../utils/guardrails-util');
 const { buildManifest } = require('../utils/manifest-util');
 
 
@@ -26,28 +27,33 @@ module.exports = {
     * Validar uma ação com as regras de segurança e o dry-run, sem alterar nada no cluster.
     *
     * @param   Object  action  ação a validar (ex: { action: 'scale', component: 'fleet', replicas: 3 })
-    * @return  Object: { value: { allowed: true, manifest, currentValue, newValue }, ou { allowed: false, reason } }
+    * @return  Object: { value: { allowed: true, action, manifest, currentValue, newValue }, ou { allowed: false, reason } }
     */
    checkPlan: async (action) => {
-      // 1. regras que só olham para a ação
-      const guardrails = checkAction(action);
+      // 1. HPA do componente: dá o nome e os valores atuais (com dois para o mesmo Deployment, não se sabe qual alterar)
+      const hpas = await KubernetesService.getHpas(action?.component);
+      if (hpas.value.length > 1)
+         return refuse(`O componente '${action.component}' tem mais do que um HPA: não se sabe qual alterar.`);
+
+      const cluster = { hpa: hpas.value[0] ?? null };
+
+      // 2. ação completa (no HPA, os valores não ditos ficam com os do HPA atual ou os de omissão)
+      const fullAction = completeAction(action, cluster.hpa);
+
+      // 3. regras de segurança
+      const guardrails = checkAction(fullAction, cluster);
       if (!guardrails.allowed)
          return refuse(guardrails.reason);
 
-      // 2. regras que dependem do cluster
-      const clusterRules = await ClusterRulesService.checkClusterRules(action);
-      if (!clusterRules.value.allowed)
-         return refuse(clusterRules.value.reason);
-
-      // 3. valor atual (se o Deployment não existir, não há nada para alterar)
-      const currentReplicas = await KubernetesService.getReplicas(action.component);
+      // 4. o Deployment tem de existir (no escalar, dá também as réplicas atuais)
+      const currentReplicas = await KubernetesService.getReplicas(fullAction.component);
       if (currentReplicas.value === null)
-         return refuse(`O componente '${action.component}' não existe no cluster.`);
+         return refuse(`O componente '${fullAction.component}' não existe no cluster.`);
 
-      // 4. manifesto
-      const manifest = buildManifest(action);
+      // 5. manifesto
+      const manifest = buildManifest(fullAction, cluster);
 
-      // 5. dry-run: um erro do cluster aqui (ex: sem permissão ou manifesto inválido) recusa a ação
+      // 6. dry-run: um erro do cluster aqui (ex: sem permissão ou manifesto inválido) recusa a ação
       try {
          await KubernetesService.applyManifest(manifest, true);
       } catch (exception) {
@@ -61,9 +67,9 @@ module.exports = {
       return {
          'value': {
             allowed: true,
+            action: fullAction,
             manifest: manifest,
-            currentValue: currentReplicas.value,
-            newValue: action.replicas
+            ...getValues(fullAction, cluster.hpa, currentReplicas.value)
          }
       };
    },
@@ -73,7 +79,7 @@ module.exports = {
     * Validar uma ação outra vez (o cluster pode ter mudado desde o plano) e, se for permitida, aplicá-la no cluster.
     *
     * @param   Object  action  ação a aplicar (a que veio no plano)
-    * @return  Object: { value: { allowed: true, manifest, currentValue, newValue }, ou { allowed: false, reason } }
+    * @return  Object: { value: { allowed: true, action, manifest, currentValue, newValue }, ou { allowed: false, reason } }
     */
    applyPlan: async (action) => {
       const plan = await module.exports.checkPlan(action);
@@ -85,6 +91,50 @@ module.exports = {
       return plan;
    }
 };
+
+
+/**
+ * Completar uma ação com os valores que o administrador não disse.
+ * No HPA, cada valor null fica com o do HPA atual, ou, sem HPA, com o de omissão (o máximo fica null: tem de ser dito).
+ * As outras ações ficam como estão.
+ *
+ * @param   Object  action  ação a completar (ex: { action: 'hpa', component: 'fleet', minReplicas: null, maxReplicas: 4, cpuPercent: null })
+ * @param   Object  hpa     HPA atual do componente ({ name, minReplicas, maxReplicas, cpuPercent }), ou null
+ * @return  Object: a ação completa
+ */
+function completeAction(action, hpa) {
+   if (action?.action !== 'hpa')
+      return action;
+
+   return {
+      ...action,
+      minReplicas: action.minReplicas ?? hpa?.minReplicas ?? defaultHpaMinReplicas,
+      maxReplicas: action.maxReplicas ?? hpa?.maxReplicas ?? null,
+      cpuPercent: action.cpuPercent ?? hpa?.cpuPercent ?? defaultCpuPercent
+   };
+}
+
+
+/**
+ * Obter o valor atual e o novo de uma ação, para o plano mostrar o antes e o depois.
+ *
+ * @param   Object  action           ação completa
+ * @param   Object  hpa              HPA atual do componente, ou null
+ * @param   Number  currentReplicas  réplicas atuais do Deployment
+ * @return  Object: { currentValue, newValue } (no escalar, números; no HPA, objetos, e o atual é null sem HPA)
+ */
+function getValues(action, hpa, currentReplicas) {
+   switch (action.action) {
+      case 'hpa':
+         return {
+            currentValue: hpa ? { minReplicas: hpa.minReplicas, maxReplicas: hpa.maxReplicas, cpuPercent: hpa.cpuPercent } : null,
+            newValue: { minReplicas: action.minReplicas, maxReplicas: action.maxReplicas, cpuPercent: action.cpuPercent }
+         };
+
+      default:
+         return { currentValue: currentReplicas, newValue: action.replicas };
+   }
+}
 
 
 /**
