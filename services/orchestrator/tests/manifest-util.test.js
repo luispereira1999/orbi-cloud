@@ -3,7 +3,7 @@
  *
  * O namespace vem do 'tests/setup.js' (KUBERNETES_NAMESPACE=orbi).
  *
- * @updatedAt  26-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -59,6 +59,21 @@ describe('buildManifest: HPA', () => {
 
       expect(manifest.metadata.name).toBe('orbi-gateway');
       expect(manifest.spec.scaleTargetRef.name).toBe('gateway');
+   });
+});
+
+
+describe('buildManifest: desativar o HPA', () => {
+   test('só identifica o HPA a apagar, sem o spec', () => {
+      expect(buildManifest({ action: 'hpaOff', component: 'fleet' }, { hpa: { name: 'fleet' } })).toEqual({
+         apiVersion: 'autoscaling/v2',
+         kind: 'HorizontalPodAutoscaler',
+         metadata: { name: 'fleet', namespace: 'orbi' }
+      });
+   });
+
+   test('usa o nome do HPA que existe (ex: o do Helm Chart), e não o do componente', () => {
+      expect(buildManifest({ action: 'hpaOff', component: 'gateway' }, { hpa: { name: 'orbi-gateway' } }).metadata.name).toBe('orbi-gateway');
    });
 });
 

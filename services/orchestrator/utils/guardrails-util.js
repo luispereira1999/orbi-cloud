@@ -7,7 +7,7 @@
  * Formato das ações:
  *   - escalar: { action: 'scale', component: 'fleet', replicas: 4 };
  *   - HPA: { action: 'hpa', component: 'gateway', minReplicas: 1, maxReplicas: 3, cpuPercent: 70 };
- *   - HPA (desativar): { action: 'hpaOff', component: 'gateway' }.
+ *   - Desativar o HPA: { action: 'hpaOff', component: 'gateway' }.
  * O namespace não faz parte da ação: o Orquestrador usa sempre o seu, da configuração.
  *
  * @updatedAt  27-11-2026

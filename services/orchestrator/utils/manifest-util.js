@@ -1,16 +1,17 @@
 /**
  * Contém as funções que constroem o manifesto Kubernetes de uma ação.
  *
- * O manifesto é a descrição (em JSON) do objeto que vai ser criado ou alterado no cluster.
+ * O manifesto é a descrição (em JSON) do objeto que vai ser criado, alterado ou apagado no cluster.
  * É construído aqui a partir da ação: o modelo de linguagem só escolhe a ação, nunca escreve o manifesto.
  *
  * Os manifestos só têm os campos que o Orquestrador gere (ex: no escalar, só as réplicas).
  * São aplicados com o 'server-side apply' do Kubernetes, que junta estes campos ao objeto que já existe.
  * O do HPA tem sempre todos os campos, porque a lista 'metrics' é substituída por inteiro.
+ * O de desativar o HPA só identifica o HPA a apagar (sem 'spec'): não é aplicado, é usado para o apagar.
  *
  * Só se constrói o manifesto de uma ação que já passou nas regras de segurança ('guardrails-util').
  *
- * @updatedAt  26-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -49,6 +50,7 @@ module.exports = {
                }
             };
 
+         // ação HPA: criar ou alterar ('hpa') e desativar ('hpaOff')
          // HPA: cria ou altera o escalamento automático do Deployment do componente
          // (com todos os campos, porque a lista 'metrics' é substituída por inteiro)
          case 'hpa':
@@ -78,6 +80,17 @@ module.exports = {
                         }
                      }
                   }]
+               }
+            };
+
+         // desativar o HPA: só a identificação do HPA a apagar (o que já aponta para o Deployment)
+         case 'hpaOff':
+            return {
+               apiVersion: 'autoscaling/v2',
+               kind: 'HorizontalPodAutoscaler',
+               metadata: {
+                  name: cluster.hpa.name,
+                  namespace: namespace
                }
             };
 
