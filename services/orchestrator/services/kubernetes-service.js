@@ -12,7 +12,7 @@
  * Erros: um erro do cluster tem o código HTTP em 'code' (ex: 403 sem permissão, 422 manifesto inválido);
  * se não for possível ligar ao cluster, lança um erro 'ClusterUnavailableError'.
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -59,19 +59,26 @@ module.exports = {
 
 
    /**
-    * Verificar se o Deployment de um componente tem escalamento automático (um HPA que aponta para ele).
+    * Obter os HPA que apontam para o Deployment de um componente.
     * Vê para onde cada HPA aponta, e não o nome do HPA, para não depender de como o Helm Chart lhe chama.
     *
     * @param   String  component  nome do componente, igual ao do Deployment (ex: 'gateway')
-    * @return  Object: { value: true se algum HPA do namespace apontar para o Deployment }
+    * @return  Object: { value: lista dos HPA, cada um { name, minReplicas, maxReplicas, cpuPercent } (vazia se não houver) }
     */
-   hasHpa: async (component) => {
+   getHpas: async (component) => {
       const list = await callCluster(() => autoscalingApi.listNamespacedHorizontalPodAutoscaler({ namespace: namespace }));
 
-      const found = (list.items ?? []).some(hpa =>
-         hpa.spec?.scaleTargetRef?.kind === 'Deployment' && hpa.spec?.scaleTargetRef?.name === component);
+      const hpas = (list.items ?? [])
+         .filter(hpa => hpa.spec?.scaleTargetRef?.kind === 'Deployment' && hpa.spec?.scaleTargetRef?.name === component)
+         .map(hpa => ({
+            name: hpa.metadata.name,
+            // sem o campo 'minReplicas', o Kubernetes usa uma réplica
+            minReplicas: hpa.spec.minReplicas ?? 1,
+            maxReplicas: hpa.spec.maxReplicas,
+            cpuPercent: getCpuPercent(hpa)
+         }));
 
-      return { 'value': found };
+      return { 'value': hpas };
    },
 
 
@@ -118,4 +125,18 @@ async function callCluster(request) {
 
       throw error;
    }
+}
+
+
+/**
+ * Obter a percentagem de processador de um HPA (a métrica 'cpu' do tipo 'Utilization').
+ *
+ * @param   Object  hpa  HPA lido do cluster
+ * @return  Number: a percentagem, ou null se o HPA não usar o processador (ex: um HPA só com a memória)
+ */
+function getCpuPercent(hpa) {
+   const cpu = (hpa.spec?.metrics ?? []).find(metric =>
+      metric.type === 'Resource' && metric.resource?.name === 'cpu' && metric.resource?.target?.type === 'Utilization');
+
+   return cpu?.resource.target.averageUtilization ?? null;
 }

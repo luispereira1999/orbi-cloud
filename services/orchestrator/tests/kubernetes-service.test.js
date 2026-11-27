@@ -4,7 +4,7 @@
  * O cliente é substituído por um falso: não há cluster.
  * O namespace vem do 'tests/setup.js' (KUBERNETES_NAMESPACE=orbi).
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -115,34 +115,77 @@ describe('getReplicas', () => {
 });
 
 
-describe('hasHpa', () => {
-   const hpa = (kind, name) => ({ spec: { scaleTargetRef: { kind, name } } });
+describe('getHpas', () => {
+   // HPA como o cluster o devolve, com o alvo, os limites e a métrica do processador
+   const hpa = (name, kind, target, fields = {}) => ({
+      metadata: { name },
+      spec: {
+         scaleTargetRef: { kind, name: target },
+         minReplicas: 1,
+         maxReplicas: 3,
+         metrics: [{ type: 'Resource', resource: { name: 'cpu', target: { type: 'Utilization', averageUtilization: 70 } } }],
+         ...fields
+      }
+   });
 
    test('encontra o HPA que aponta para o Deployment, seja qual for o nome do HPA', async () => {
-      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('Deployment', 'gateway')] });
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('orbi-gateway', 'Deployment', 'gateway')] });
 
-      const result = await loadService().hasHpa('gateway');
+      const result = await loadService().getHpas('gateway');
 
       expect(mockApi.listNamespacedHorizontalPodAutoscaler).toHaveBeenCalledWith({ namespace: 'orbi' });
-      expect(result.value).toBe(true);
+      expect(result.value).toEqual([{ name: 'orbi-gateway', minReplicas: 1, maxReplicas: 3, cpuPercent: 70 }]);
    });
 
    test('um HPA de outro componente não conta', async () => {
-      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('Deployment', 'gateway')] });
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('gateway', 'Deployment', 'gateway')] });
 
-      expect((await loadService().hasHpa('fleet')).value).toBe(false);
+      expect((await loadService().getHpas('fleet')).value).toEqual([]);
    });
 
    test('um HPA que aponta para outro tipo de objeto com o mesmo nome não conta', async () => {
-      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('StatefulSet', 'fleet')] });
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('fleet', 'StatefulSet', 'fleet')] });
 
-      expect((await loadService().hasHpa('fleet')).value).toBe(false);
+      expect((await loadService().getHpas('fleet')).value).toEqual([]);
    });
 
-   test('sem HPA no namespace devolve false', async () => {
+   test('sem HPA no namespace devolve uma lista vazia', async () => {
       mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [] });
 
-      expect((await loadService().hasHpa('fleet')).value).toBe(false);
+      expect((await loadService().getHpas('fleet')).value).toEqual([]);
+   });
+
+   test('devolve todos os HPA que apontam para o mesmo Deployment', async () => {
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({
+         items: [hpa('fleet', 'Deployment', 'fleet'), hpa('fleet-2', 'Deployment', 'fleet')]
+      });
+
+      expect((await loadService().getHpas('fleet')).value.map(item => item.name)).toEqual(['fleet', 'fleet-2']);
+   });
+
+   test('sem o mínimo de réplicas, usa uma réplica (como o Kubernetes)', async () => {
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('fleet', 'Deployment', 'fleet', { minReplicas: undefined })] });
+
+      expect((await loadService().getHpas('fleet')).value[0].minReplicas).toBe(1);
+   });
+
+   test('um HPA sem a métrica do processador tem a percentagem a null (ex: só com a memória)', async () => {
+      const memoryOnly = [{ type: 'Resource', resource: { name: 'memory', target: { type: 'Utilization', averageUtilization: 80 } } }];
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('fleet', 'Deployment', 'fleet', { metrics: memoryOnly })] });
+
+      expect((await loadService().getHpas('fleet')).value[0].cpuPercent).toBeNull();
+   });
+
+   test('um HPA sem métricas tem a percentagem a null', async () => {
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockResolvedValue({ items: [hpa('fleet', 'Deployment', 'fleet', { metrics: undefined })] });
+
+      expect((await loadService().getHpas('fleet')).value[0].cpuPercent).toBeNull();
+   });
+
+   test('sem ligação ao cluster lança um ClusterUnavailableError', async () => {
+      mockApi.listNamespacedHorizontalPodAutoscaler.mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
+
+      await expect(loadService().getHpas('fleet')).rejects.toMatchObject({ name: 'ClusterUnavailableError' });
    });
 });
 
