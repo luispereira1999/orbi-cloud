@@ -8,7 +8,7 @@
  */
 
 
-jest.mock('../services/kubernetes-service', () => ({ getHpas: jest.fn(), getReplicas: jest.fn(), applyManifest: jest.fn() }));
+jest.mock('../services/kubernetes-service', () => ({ getHpas: jest.fn(), getReplicas: jest.fn(), applyManifest: jest.fn(), deleteHpa: jest.fn() }));
 
 const KubernetesService = require('../services/kubernetes-service');
 const { checkPlan, applyPlan } = require('../services/plan-service');
@@ -47,6 +47,7 @@ beforeEach(() => {
    KubernetesService.getHpas.mockResolvedValue({ value: [] });
    KubernetesService.getReplicas.mockResolvedValue({ value: 1 });
    KubernetesService.applyManifest.mockResolvedValue({ value: {} });
+   KubernetesService.deleteHpa.mockResolvedValue({ value: {} });
 });
 
 
@@ -187,6 +188,44 @@ describe('checkPlan: HPA', () => {
 });
 
 
+describe('checkPlan: desativar o HPA', () => {
+   const hpaOff = { action: 'hpaOff', component: 'gateway' };
+
+   test('com HPA, devolve o HPA a apagar, o valor atual e null, depois do ensaio do apagar', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [{ name: 'orbi-gateway', minReplicas: 1, maxReplicas: 3, cpuPercent: 70 }] });
+
+      const result = await checkPlan(hpaOff);
+
+      expect(result.value).toEqual({
+         allowed: true,
+         action: hpaOff,
+         manifest: { apiVersion: 'autoscaling/v2', kind: 'HorizontalPodAutoscaler', metadata: { name: 'orbi-gateway', namespace: 'orbi' } },
+         currentValue: { minReplicas: 1, maxReplicas: 3, cpuPercent: 70 },
+         newValue: null
+      });
+      expect(KubernetesService.deleteHpa).toHaveBeenCalledWith('orbi-gateway', true);
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+
+   test('sem HPA, recusa sem ensaiar nada', async () => {
+      const result = await checkPlan(hpaOff);
+
+      expect(result.value).toEqual({ allowed: false, reason: 'A API Gateway não tem escalamento automático (HPA).' });
+      expect(KubernetesService.deleteHpa).not.toHaveBeenCalled();
+   });
+
+   test('recusa se o cluster recusar o ensaio do apagar (ex: sem a permissão delete)', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      KubernetesService.getHpas.mockResolvedValue({ value: [fleetHpa] });
+      KubernetesService.deleteHpa.mockRejectedValue(apiError(403));
+
+      const result = await checkPlan({ action: 'hpaOff', component: 'fleet' });
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O cluster recusou a alteração no ensaio (dry-run).' });
+   });
+});
+
+
 describe('checkPlan: ações inválidas', () => {
    test.each([null, undefined, 'scale'])('uma ação que não é um objeto é recusada (%p)', async (invalid) => {
       const result = await checkPlan(invalid);
@@ -212,6 +251,26 @@ describe('applyPlan', () => {
       expect(result.value.allowed).toBe(true);
       expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false);
       expect(result.value.manifest.spec).toMatchObject({ minReplicas: 1, maxReplicas: 4 });
+   });
+
+   test('desativar o HPA: ensaia e depois apaga o HPA pelo nome, sem aplicar manifestos', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [fleetHpa] });
+
+      const result = await applyPlan({ action: 'hpaOff', component: 'fleet' });
+
+      expect(result.value.allowed).toBe(true);
+      expect(KubernetesService.deleteHpa).toHaveBeenNthCalledWith(1, 'fleet', true);
+      expect(KubernetesService.deleteHpa).toHaveBeenNthCalledWith(2, 'fleet', false);
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+
+   test('desativar o HPA: um erro do cluster ao apagar a sério passa (ex: o HPA já foi apagado)', async () => {
+      KubernetesService.getHpas.mockResolvedValue({ value: [fleetHpa] });
+      KubernetesService.deleteHpa
+         .mockResolvedValueOnce({ value: {} })
+         .mockRejectedValueOnce(apiError(404));
+
+      await expect(applyPlan({ action: 'hpaOff', component: 'fleet' })).rejects.toMatchObject({ code: 404 });
    });
 
    test('uma ação recusada não é aplicada', async () => {

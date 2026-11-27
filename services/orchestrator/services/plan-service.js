@@ -9,6 +9,8 @@
  *   5. o manifesto, construído a partir da ação completa;
  *   6. o dry-run: o cluster valida a alteração sem a fazer.
  *
+ * Aplicar uma ação é enviar o manifesto com o 'server-side apply', exceto ao desativar o HPA, em que se apaga o HPA.
+ *
  * O plano devolve a ação completa (ex: no HPA, com os valores não ditos preenchidos): é essa que o '/apply' recebe de volta.
  * O manifesto é sempre construído aqui, a partir da ação: um manifesto enviado pelo cliente nunca é usado.
  * Todas as funções devolvem um objeto { value }.
@@ -53,9 +55,9 @@ module.exports = {
       // 5. manifesto
       const manifest = buildManifest(fullAction, cluster);
 
-      // 6. dry-run: um erro do cluster aqui (ex: sem permissão ou manifesto inválido) recusa a ação
+      // 6. dry-run (ou ensaio do apagar, no hpaOff): um erro do cluster aqui (ex: sem permissão ou manifesto inválido) recusa a ação
       try {
-         await KubernetesService.applyManifest(manifest, true);
+         await sendToCluster(fullAction, manifest, true);
       } catch (exception) {
          if (typeof exception.code !== 'number')
             throw exception;
@@ -86,7 +88,7 @@ module.exports = {
       if (!plan.value.allowed)
          return plan;
 
-      await KubernetesService.applyManifest(plan.value.manifest, false);
+      await sendToCluster(plan.value.action, plan.value.manifest, false);
 
       return plan;
    }
@@ -121,7 +123,8 @@ function completeAction(action, hpa) {
  * @param   Object  action           ação completa
  * @param   Object  hpa              HPA atual do componente, ou null
  * @param   Number  currentReplicas  réplicas atuais do Deployment
- * @return  Object: { currentValue, newValue } (no escalar, números; no HPA, objetos, e o atual é null sem HPA)
+ * @return  Object: { currentValue, newValue } (no escalar, números; no HPA, objetos, e o atual é null sem HPA;
+ *          ao desativar o HPA, o atual é o HPA e o novo é null)
  */
 function getValues(action, hpa, currentReplicas) {
    switch (action.action) {
@@ -129,6 +132,13 @@ function getValues(action, hpa, currentReplicas) {
          return {
             currentValue: hpa ? { minReplicas: hpa.minReplicas, maxReplicas: hpa.maxReplicas, cpuPercent: hpa.cpuPercent } : null,
             newValue: { minReplicas: action.minReplicas, maxReplicas: action.maxReplicas, cpuPercent: action.cpuPercent }
+         };
+
+      // desativar o HPA: deixa de haver HPA
+      case 'hpaOff':
+         return {
+            currentValue: { minReplicas: hpa.minReplicas, maxReplicas: hpa.maxReplicas, cpuPercent: hpa.cpuPercent },
+            newValue: null
          };
 
       default:
@@ -145,4 +155,21 @@ function getValues(action, hpa, currentReplicas) {
  */
 function refuse(reason) {
    return { 'value': { allowed: false, reason: reason } };
+}
+
+
+/**
+ * Enviar uma ação ao cluster: aplicar o manifesto ou, ao desativar o HPA, apagar o HPA.
+ *
+ * @param   Object   action    ação completa
+ * @param   Object   manifest  manifesto da ação (no 'hpaOff', só a identificação do HPA)
+ * @param   Boolean  dryRun    true para só validar, false para fazer a alteração
+ * @return  Object: a resposta do cluster ({ value })
+ */
+function sendToCluster(action, manifest, dryRun) {
+   // desativar o HPA: apaga o HPA pelo nome; as outras ações aplicam o manifesto
+   if (action.action === 'hpaOff')
+      return KubernetesService.deleteHpa(manifest.metadata.name, dryRun);
+
+   return KubernetesService.applyManifest(manifest, dryRun);
 }
