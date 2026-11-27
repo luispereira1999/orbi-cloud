@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Orbi - Orquestrador",
-    "description": "Pedidos e testes do Orquestrador (por agora, só a ação de escalar). Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e no fim repõe as de antes. Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
+    "description": "Pedidos e testes do Orquestrador: ações escalar e HPA. Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e repõe as de antes, e depois cria e altera o HPA da Frota. O HPA fica no cluster: até existir a ação de desativar o HPA, apaga-se à mão antes de correr outra vez ('kubectl delete hpa fleet -n orbi'). Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -868,6 +868,383 @@
       ]
     },
     {
+      "name": "HPA (usam o modelo de linguagem)",
+      "item": [
+        {
+          "name": "Plano HPA recusado: sem o máximo (a frota ainda não tem HPA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Motivo: Diga o número máximo de réplicas.', () => pm.expect(plan.reason).to.include('Diga o número máximo de réplicas.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Ativa o escalamento automático da frota a 60%\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Plano HPA recusado: máximo acima do limite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Motivo: O máximo de réplicas tem de estar entre 1 e 5.', () => pm.expect(plan.reason).to.include('O máximo de réplicas tem de estar entre 1 e 5.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe a frota a escalar sozinha até 20 réplicas\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Plano: ativar o HPA da frota até 4 réplicas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Ação completa: mínimo 1 e processador a 70% (valores de omissão)', () => pm.expect(plan.action).to.eql({ action: 'hpa', component: 'fleet', minReplicas: 1, maxReplicas: 4, cpuPercent: 70 }));",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed).to.eql(true));",
+                  "pm.test('Manifesto do HPA fleet, para o Deployment fleet', () => {",
+                  "   pm.expect(plan.manifest.kind).to.eql('HorizontalPodAutoscaler');",
+                  "   pm.expect(plan.manifest.metadata.name).to.eql('fleet');",
+                  "   pm.expect(plan.manifest.spec.scaleTargetRef.name).to.eql('fleet');",
+                  "});",
+                  "pm.test('Sem HPA antes', () => pm.expect(plan.currentValue).to.eql(null));",
+                  "pm.test('Valor novo', () => pm.expect(plan.newValue).to.eql({ minReplicas: 1, maxReplicas: 4, cpuPercent: 70 }));",
+                  "// guarda a ação completa, para a aplicar",
+                  "pm.collectionVariables.set('hpaAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe a frota a escalar sozinha até 4 réplicas\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Aplicar o HPA da frota",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));",
+                  "const result = pm.response.json().data[0];",
+                  "pm.test('HPA criado', () => {",
+                  "   pm.expect(result.currentValue).to.eql(null);",
+                  "   pm.expect(result.newValue).to.eql({ minReplicas: 1, maxReplicas: 4, cpuPercent: 70 });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{hpaAction}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Plano recusado: escalar à mão a frota, que agora tem HPA",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Motivo: A Frota tem escalamento automático (HPA). Altere o HPA em vez das réplicas.', () => pm.expect(plan.reason).to.include('A Frota tem escalamento automático (HPA). Altere o HPA em vez das réplicas.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Escala o serviço da frota para 3 réplicas\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Plano: alterar só o processador do HPA da frota (o resto fica como está)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Ação completa: o mínimo e o máximo do HPA atual', () => pm.expect(plan.action).to.eql({ action: 'hpa', component: 'fleet', minReplicas: 1, maxReplicas: 4, cpuPercent: 50 }));",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed).to.eql(true));",
+                  "pm.test('Valor atual e novo', () => {",
+                  "   pm.expect(plan.currentValue).to.eql({ minReplicas: 1, maxReplicas: 4, cpuPercent: 70 });",
+                  "   pm.expect(plan.newValue).to.eql({ minReplicas: 1, maxReplicas: 4, cpuPercent: 50 });",
+                  "});",
+                  "pm.collectionVariables.set('hpaAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe o processador do HPA da frota a 50%\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Aplicar a alteração do HPA da frota",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));",
+                  "pm.test('Processador de 70% para 50%', () => pm.expect(pm.response.json().data[0].newValue.cpuPercent).to.eql(50));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{hpaAction}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Aplicar um HPA com o mínimo acima do máximo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O mínimo de réplicas não pode ser maior do que o máximo.', () => pm.expect(pm.response.json().message).to.include('O mínimo de réplicas não pode ser maior do que o máximo.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"action\": \"hpa\",\n    \"component\": \"fleet\",\n    \"minReplicas\": 4,\n    \"maxReplicas\": 2,\n    \"cpuPercent\": 70\n  }\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Aplicar um HPA com o processador acima do limite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: A percentagem de processador tem de estar entre 10% e 90%.', () => pm.expect(pm.response.json().message).to.include('A percentagem de processador tem de estar entre 10% e 90%.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"action\": \"hpa\",\n    \"component\": \"fleet\",\n    \"minReplicas\": 1,\n    \"maxReplicas\": 3,\n    \"cpuPercent\": 95\n  }\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        }
+      ]
+    },
+    {
       "name": "Limpeza",
       "item": [
         {
@@ -978,6 +1355,10 @@
     },
     {
       "key": "replicasBefore",
+      "value": ""
+    },
+    {
+      "key": "hpaAction",
       "value": ""
     }
   ]
