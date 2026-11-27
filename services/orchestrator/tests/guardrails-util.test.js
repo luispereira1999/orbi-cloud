@@ -159,6 +159,71 @@ describe('checkAction: desativar o HPA', () => {
 });
 
 
+describe('checkAction: mudar recursos', () => {
+   // recursos atuais do Deployment (como o 'plan-service' os leria) e ação que muda o processador máximo
+   const current = { cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 };
+   const cluster = { hpa: null, resources: current };
+   const resources = (fields) => ({ action: 'resources', component: 'fleet', ...current, cpuLimit: 800, ...fields });
+
+   test.each(['gateway', 'auth', 'fleet'])('permite mudar os recursos do componente %s', (component) => {
+      expect(checkAction(resources({ component: component }), cluster)).toEqual({ allowed: true });
+   });
+
+   test('permite os limites (10m e 1000m de processador, 64 MiB e 1024 MiB de memória)', () => {
+      expect(checkAction(resources({ cpuRequest: 10, cpuLimit: 1000, memoryRequest: 64, memoryLimit: 1024 }), cluster).allowed).toBe(true);
+   });
+
+   test('permite o reservado igual ao máximo', () => {
+      expect(checkAction(resources({ cpuRequest: 500, cpuLimit: 500, memoryRequest: 256, memoryLimit: 256 }), cluster).allowed).toBe(true);
+   });
+
+   test('um componente com HPA pode mudar os recursos', () => {
+      expect(checkAction(resources({}), { hpa: { name: 'fleet' }, resources: current }).allowed).toBe(true);
+   });
+
+   test.each([
+      ['cpuRequest', 9], ['cpuRequest', 1001], ['cpuLimit', 0], ['cpuLimit', 2000], ['cpuLimit', 250.5], ['cpuLimit', '500m'], ['cpuRequest', null]
+   ])('recusa o processador fora dos limites (%s = %p)', (field, value) => {
+      expect(checkAction(resources({ [field]: value }), cluster)).toEqual({
+         allowed: false,
+         reason: 'O processador tem de estar entre 10m e 1000m (milésimos de núcleo).'
+      });
+   });
+
+   test.each([
+      ['memoryRequest', 63], ['memoryRequest', 1025], ['memoryLimit', 0], ['memoryLimit', 2048], ['memoryLimit', 128.5], ['memoryLimit', '256Mi'], ['memoryLimit', null]
+   ])('recusa a memória fora dos limites (%s = %p)', (field, value) => {
+      expect(checkAction(resources({ [field]: value }), cluster)).toEqual({
+         allowed: false,
+         reason: 'A memória tem de estar entre 64 MiB e 1024 MiB.'
+      });
+   });
+
+   test('recusa o processador reservado acima do máximo', () => {
+      expect(checkAction(resources({ cpuRequest: 600, cpuLimit: 500 }), cluster).reason).toBe('O processador reservado não pode ser maior do que o máximo.');
+   });
+
+   test('recusa a memória reservada acima da máxima', () => {
+      expect(checkAction(resources({ memoryRequest: 512, memoryLimit: 256 }), cluster).reason).toBe('A memória reservada não pode ser maior do que a máxima.');
+   });
+
+   test('recusa uma ação que não muda nenhum valor (nada dito, ou os mesmos valores)', () => {
+      expect(checkAction({ action: 'resources', component: 'fleet', ...current }, cluster)).toEqual({
+         allowed: false,
+         reason: 'A ação não muda nenhum valor de processador ou de memória.'
+      });
+   });
+
+   test('recusa os componentes que não se podem alterar', () => {
+      expect(checkAction(resources({ component: 'ollama' }), cluster).reason).toBe('Só se podem alterar a API Gateway, a Autenticação e a Frota.');
+   });
+
+   test('recusa campos a mais (ex: as réplicas)', () => {
+      expect(checkAction(resources({ replicas: 2 }), cluster).reason).toBe('A ação tem campos inesperados.');
+   });
+});
+
+
 describe('checkAction: ações não permitidas', () => {
    test('recusa um pedido que o modelo não reconheceu como uma ação', () => {
       expect(checkAction({ action: 'unsupported', component: '', replicas: 0 }, noHpa)).toEqual({
@@ -181,10 +246,10 @@ describe('checkAction: ações não permitidas', () => {
 
 
 describe('configuração', () => {
-   const original = process.env.MAX_REPLICAS;
+   const original = { MAX_REPLICAS: process.env.MAX_REPLICAS, MAX_CPU: process.env.MAX_CPU, MAX_MEMORY: process.env.MAX_MEMORY };
 
    afterEach(() => {
-      process.env.MAX_REPLICAS = original;
+      Object.assign(process.env, original);
    });
 
    test.each([undefined, '', '0', 'abc', '2.5'])('não arranca sem um MAX_REPLICAS válido (%p)', (value) => {
@@ -204,6 +269,38 @@ describe('configuração', () => {
 
          expect(check({ action: 'scale', component: 'fleet', replicas: 3 }, noHpa).allowed).toBe(true);
          expect(check({ action: 'scale', component: 'fleet', replicas: 4 }, noHpa).reason).toBe('O número de réplicas tem de estar entre 1 e 3.');
+      });
+   });
+
+   test.each([undefined, '', 'abc', '5m', '-1'])('não arranca sem um MAX_CPU válido (%p)', (value) => {
+      if (value === undefined)
+         delete process.env.MAX_CPU;
+      else
+         process.env.MAX_CPU = value;
+
+      expect(() => jest.isolateModules(() => require('../utils/guardrails-util'))).toThrow('MAX_CPU');
+   });
+
+   test.each([undefined, '', 'abc', '32Mi', '1GB'])('não arranca sem um MAX_MEMORY válido (%p)', (value) => {
+      if (value === undefined)
+         delete process.env.MAX_MEMORY;
+      else
+         process.env.MAX_MEMORY = value;
+
+      expect(() => jest.isolateModules(() => require('../utils/guardrails-util'))).toThrow('MAX_MEMORY');
+   });
+
+   test('os máximos dos recursos vêm da configuração, no formato do Kubernetes', () => {
+      process.env.MAX_CPU = '500m';
+      process.env.MAX_MEMORY = '0.5Gi';
+
+      jest.isolateModules(() => {
+         const { checkAction: check } = require('../utils/guardrails-util');
+         const cluster = { hpa: null, resources: { cpuRequest: 100, cpuLimit: 200, memoryRequest: 128, memoryLimit: 256 } };
+         const action = { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 600, memoryRequest: 128, memoryLimit: 256 };
+
+         expect(check(action, cluster).reason).toBe('O processador tem de estar entre 10m e 500m (milésimos de núcleo).');
+         expect(check({ ...action, cpuLimit: 500, memoryLimit: 600 }, cluster).reason).toBe('A memória tem de estar entre 64 MiB e 512 MiB.');
       });
    });
 });

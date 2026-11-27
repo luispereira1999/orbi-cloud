@@ -23,6 +23,8 @@ process.env.OLLAMA_URL ??= 'http://localhost:11434';
 process.env.OLLAMA_MODEL ??= 'qwen2.5:3b';
 process.env.OLLAMA_TIMEOUT_MS ??= '120000';
 process.env.MAX_REPLICAS ??= '5';
+process.env.MAX_CPU ??= '1';
+process.env.MAX_MEMORY ??= '1Gi';
 
 const { interpretInstruction } = require('../services/ollama-service');
 const { checkAction, defaultHpaMinReplicas, defaultCpuPercent } = require('../utils/guardrails-util');

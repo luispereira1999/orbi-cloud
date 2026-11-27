@@ -7,18 +7,24 @@
  * Formato das ações:
  *   - escalar: { action: 'scale', component: 'fleet', replicas: 4 };
  *   - HPA: { action: 'hpa', component: 'gateway', minReplicas: 1, maxReplicas: 3, cpuPercent: 70 };
- *   - Desativar o HPA: { action: 'hpaOff', component: 'gateway' }.
+ *   - Desativar o HPA: { action: 'hpaOff', component: 'gateway' };
+ *   - mudar recursos: { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 }
+ *     (processador em milésimos de núcleo e memória em MiB).
  * O namespace não faz parte da ação: o Orquestrador usa sempre o seu, da configuração.
  *
  * @updatedAt  27-11-2026
  */
 
 
+const { parseCpu, parseMemory } = require('./quantity-util');
+
+
 // ações permitidas, com os campos que cada uma tem de ter (e só esses)
 const actions = {
    scale: ['action', 'component', 'replicas'],
    hpa: ['action', 'component', 'minReplicas', 'maxReplicas', 'cpuPercent'],
-   hpaOff: ['action', 'component']
+   hpaOff: ['action', 'component'],
+   resources: ['action', 'component', 'cpuRequest', 'cpuLimit', 'memoryRequest', 'memoryLimit']
 };
 
 // componentes que o Orquestrador pode alterar, pelo nome do Deployment
@@ -51,6 +57,22 @@ const maxCpuPercent = 90;
 const defaultHpaMinReplicas = 1;
 const defaultCpuPercent = 70;
 
+// mínimos dos recursos de um componente, fixos no código (abaixo disto, o componente ficava a reiniciar sem parar)
+const minCpu = 10;      // milésimos de núcleo
+const minMemory = 64;   // MiB
+
+// máximos dos recursos de um componente (configuráveis no Helm Chart, no formato do Kubernetes: ex: '1' e '1Gi')
+const maxCpu = parseCpu(process.env.MAX_CPU);   // milésimos de núcleo
+const maxMemoryBytes = parseMemory(process.env.MAX_MEMORY);
+const maxMemory = maxMemoryBytes === null ? null : Math.floor(maxMemoryBytes / 1024 ** 2);   // MiB
+
+// sem máximos válidos, o Orquestrador não arranca (sem eles, não havia limite aos recursos)
+if (maxCpu === null || maxCpu < minCpu)
+   throw new Error('Falta no \'.env\' o máximo de processador de um componente, no formato do Kubernetes (MAX_CPU, ex: 1).');
+
+if (maxMemory === null || maxMemory < minMemory)
+   throw new Error('Falta no \'.env\' o máximo de memória de um componente, no formato do Kubernetes (MAX_MEMORY, ex: 1Gi).');
+
 
 module.exports = {
    components,
@@ -64,7 +86,8 @@ module.exports = {
     * Verificar se uma ação cumpre as regras de segurança.
     *
     * @param   Object  action   ação a verificar, já completa (ex: { action: 'scale', component: 'fleet', replicas: 4 })
-    * @param   Object  cluster  o que o 'plan-service' leu do cluster: { hpa } (o HPA do componente, ou null)
+    * @param   Object  cluster  o que o 'plan-service' leu do cluster: { hpa, resources }
+    *                            (o HPA do componente, ou null, e os recursos atuais do Deployment)
     * @return  Object: { allowed: true }, ou { allowed: false, reason }
     */
    checkAction: (action, cluster) => {
@@ -96,6 +119,9 @@ module.exports = {
 
          case 'hpaOff':
             return checkHpaOff(action, cluster);
+
+         case 'resources':
+            return checkResources(action, cluster);
 
          // não deve acontecer: as ações sem regras próprias já foram recusadas acima
          default:
@@ -168,6 +194,39 @@ function checkHpaOff(action, cluster) {
    // só se desativa o que existe
    if (!cluster.hpa)
       return refuse(`${componentNames[action.component]} não tem escalamento automático (HPA).`);
+
+   return { allowed: true };
+}
+
+
+/**
+ * Verificar as regras da ação de mudar os recursos (processador e memória, reservados e máximos).
+ * A ação já vem completa: o 'plan-service' preencheu os valores não ditos com os atuais do Deployment.
+ *
+ * @param   Object  action   ação de mudar recursos (ex: { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 })
+ * @param   Object  cluster  { resources }: os recursos atuais do Deployment, nas mesmas unidades da ação
+ * @return  Object: { allowed: true }, ou { allowed: false, reason }
+ */
+function checkResources(action, cluster) {
+   // processador dentro dos limites (o reservado e o máximo)
+   if (!isIntegerBetween(action.cpuRequest, minCpu, maxCpu) || !isIntegerBetween(action.cpuLimit, minCpu, maxCpu))
+      return refuse(`O processador tem de estar entre ${minCpu}m e ${maxCpu}m (milésimos de núcleo).`);
+
+   // memória dentro dos limites (a reservada e a máxima)
+   if (!isIntegerBetween(action.memoryRequest, minMemory, maxMemory) || !isIntegerBetween(action.memoryLimit, minMemory, maxMemory))
+      return refuse(`A memória tem de estar entre ${minMemory} MiB e ${maxMemory} MiB.`);
+
+   // o reservado nunca acima do máximo
+   if (action.cpuRequest > action.cpuLimit)
+      return refuse('O processador reservado não pode ser maior do que o máximo.');
+
+   if (action.memoryRequest > action.memoryLimit)
+      return refuse('A memória reservada não pode ser maior do que a máxima.');
+
+   // uma ação sem valores ditos (ou com os mesmos de agora) não muda nada
+   const current = cluster.resources;
+   if (['cpuRequest', 'cpuLimit', 'memoryRequest', 'memoryLimit'].every(field => action[field] === current?.[field]))
+      return refuse('A ação não muda nenhum valor de processador ou de memória.');
 
    return { allowed: true };
 }
