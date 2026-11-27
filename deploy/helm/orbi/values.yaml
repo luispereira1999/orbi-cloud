@@ -1,0 +1,22 @@
+# Valores do Chart do Orbi (preparados para o Minikube).
+
+# bases de dados MySQL: uma para cada microsserviço
+mysql:
+  # imagem oficial do MySQL
+  image: mysql:8.4
+
+  # tamanho do disco de cada base de dados
+  storage: 1Gi
+
+  # processador e memória de cada base de dados
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    # o máximo que pode gastar
+    limits:
+      cpu: 500m
+      memory: 1Gi
+  databases:
+    - auth
+    - fleet
