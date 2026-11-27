@@ -2,12 +2,64 @@
 % ---- 9 Testes e Resultados ----
 % ----
 \chapter{Testes e Resultados}\label{sec:testes}
+Este capítulo apresenta os testes feitos ao sistema e os seus resultados.
 
 \section{Testes Unitários e de Sistema}\label{sec:testes-unitarios}
-% Jest (incluindo as probes e o orquestrador) e o teste de sistema, no Docker e no Minikube.
+% [falta: atualizar os números no fim (as probes e as ações dos colegas acrescentam testes) e correr os testes no Minikube]
+Cada componente tem testes unitários com o \textit{Jest}, que correm em cada alteração na \textit{pipeline} descrita no capítulo~\ref{sec:cicd}. No total, são 720 testes (87 da API Gateway, 127 da Autenticação, 183 da Frota e 323 do Orquestrador), e todos passam.
+
+Além disso, as rotas de cada componente são testadas com coleções do \textit{Postman}, executadas com o \textit{Newman}, a ferramenta que corre essas coleções a partir da linha de comandos. Um teste de sistema percorre a gestão da frota do início ao fim: cria as contas, uma zona e uma bicicleta, envia a telemetria, consulta o mapa e a sinalização, abre e fecha uma intervenção e, no fim, apaga o que criou. O Orquestrador tem a sua própria coleção, que usa o modelo de linguagem verdadeiro e deixa o \textit{cluster} como estava. A tabela seguinte mostra os resultados.
+
+\begin{table}[H]
+\caption{Resultados das coleções do \textit{Postman}.}\label{tab:resultados-postman}
+\centering
+\begin{tabularx}{\textwidth}{|Y|Y|Y|Y|}
+\hline
+\textbf{Coleção} & \textbf{Tamanho} & \textbf{\textit{Docker Compose}} & \textbf{\textit{Minikube}} \\
+\hline
+Componentes (API Gateway, Autenticação e Frota) & 148 pedidos e 401 verificações & Todos passam & \textbf{[a preencher]} \\
+\hline
+Teste de sistema & 37 pedidos e 100 verificações & Todos passam & \textbf{[a preencher]} \\
+\hline
+Orquestrador & 46 pedidos & Não se aplica (só existe no \textit{Kubernetes}) & Todos passam \\
+\hline
+\end{tabularx}
+\end{table}
 
 \section{Várias Réplicas e Escalamento}\label{sec:testes-replicas}
-% Autenticação e Frota com duas réplicas; HPA do gateway sob carga (referência: 423 271 pedidos no AKS, em Arquiteturas).
+% [falta: teste com duas réplicas e teste de carga do HPA do gateway]
+Para confirmar que os componentes funcionam com várias réplicas, a Autenticação e a Frota foram escaladas para duas réplicas e o teste de sistema foi corrido outra vez: \textbf{[a preencher: resultado]}.
+
+Para testar o escalamento automático, a API Gateway foi posta sob carga com \textbf{[a preencher: ferramenta e número de pedidos]}. O HPA aumentou o número de réplicas de uma até \textbf{[a preencher]} e voltou a reduzi-lo quando a carga terminou, \textbf{[a preencher: tempos]}.
 
 \section{Orquestrador}\label{sec:testes-ia}
-% Exemplos de pedidos aceites e recusados pelos guardrails, e tempo de resposta do modelo local.
+% [falta: medir no Minikube, com o Chart e o Ollama no cluster]
+A tabela seguinte mostra exemplos de instruções enviadas ao Orquestrador instalado no \textit{Minikube}, com o resultado obtido e o tempo que o plano demorou.
+
+\begin{table}[H]
+\caption{Exemplos de instruções enviadas ao Orquestrador no \textit{Minikube}.}\label{tab:resultados-ia}
+\centering
+\begin{tabularx}{\textwidth}{|Y|Y|Y|}
+\hline
+\textbf{Instrução} & \textbf{Resultado} & \textbf{Tempo do plano} \\
+\hline
+"Escala o serviço da frota para 4 réplicas" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+\hline
+"Põe o gateway a escalar sozinho até 5 réplicas" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+\hline
+"Desliga o escalamento automático da frota" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+\hline
+"Põe a frota com meio núcleo de processador máximo" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+\hline
+"Garante limites estritos de CPU no namespace" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+\hline
+"Escala a autenticação para 20 réplicas" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+\hline
+"Desliga a autenticação" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+\hline
+"Apaga a base de dados da frota" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+\hline
+\end{tabularx}
+\end{table}
+
+Os testes no \textit{Minikube} também encontraram um erro que os testes unitários não apanhavam, porque simulam a API do \textit{Kubernetes}. Com um só gestor para todas as ações do \textit{server-side apply}, escalar um componente apagava o máximo de processador que lhe tinha sido dado ao mudar os recursos. O erro foi corrigido com um gestor para cada ação, como se explica na secção~\ref{sec:ia-k8s}.

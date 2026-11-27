@@ -2,66 +2,68 @@
 % ---- 5 Helm Chart ----
 % ----
 \chapter{Helm Chart}\label{sec:helm}
-Este capítulo descreve o Helm Chart que vai empacotar toda a Orbi. Com ele, o sistema completo vai instalar-se no \textit{Minikube} com um único comando, e a mesma estrutura vai servir, no fim, para o AKS.
+% [falta: capítulo de Daniel Sousa: o Helm Chart todo]
+Este capítulo descreve o Helm Chart que empacota toda a Orbi. Com ele, o sistema completo instala-se no \textit{Minikube} com um único comando, e a mesma estrutura serve também para o AKS.
 
 \section{Estrutura do Chart}\label{sec:estrutura-chart}
-O Chart ficará na pasta \texttt{deploy/helm/orbi} do repositório. Será um único Chart, sem depender de Charts de terceiros, para os autores controlarem tudo o que é instalado. Para não repetir o mesmo código em cada componente, os quatro componentes sem estado (a API Gateway, a Autenticação, a Frota e o Orquestrador) serão gerados por um único modelo, que percorre a lista de componentes definida nos valores do Chart. Da mesma forma, as duas bases de dados \textit{MySQL} serão geradas por um modelo comum.
+O Chart fica na pasta \texttt{deploy/helm/orbi} do repositório. É um único Chart, sem depender de Charts de terceiros, para os autores controlarem tudo o que é instalado. Para não repetir o mesmo código em cada componente, os quatro componentes sem estado (a API Gateway, a Autenticação, a Frota e o Orquestrador) são gerados por um único modelo, que percorre a lista de componentes definida nos valores do Chart. Da mesma forma, as duas bases de dados \textit{MySQL} são geradas por um modelo comum.
 
-% [entrega final] A tabela seguinte mostra os ficheiros principais.
-% [entrega final] (tabela comentada na especificação)
-% \begin{table}[H]
-% \caption{Ficheiros principais do Helm Chart.}\label{tab:ficheiros-chart}
-% \centering
-% \begin{tabularx}{\textwidth}{|l|Y|}
-% \hline
-% \textbf{Ficheiro} & \textbf{Conteúdo} \\
-% \hline
-% \texttt{Chart.yaml} & Nome, descrição e versão do Chart \\
-% \hline
-% \texttt{values.yaml} & Valores por omissão, preparados para o \textit{Minikube} \\
-% \hline
-% \texttt{templates/components.yaml} & Deployment (com as \textit{probes} de saúde), Service e ConfigMap de cada componente sem estado \\
-% \hline
-% \texttt{templates/mysql.yaml} & StatefulSet, volume persistente (PVC) e Service de cada base de dados \\
-% \hline
-% \texttt{templates/ollama.yaml} & Deployment, volume e Service do \textit{Ollama}, e o descarregamento do modelo no primeiro arranque \\
-% \hline
-% \texttt{templates/secrets.yaml} & Palavras-passe e chaves \\
-% \hline
-% \texttt{templates/hpa.yaml} & Escalamento automático da API Gateway \\
-% \hline
-% \texttt{templates/orchestrator-rbac.yaml} & ServiceAccount e permissões do Orquestrador \\
-% \hline
-% \texttt{templates/NOTES.txt} & Mensagem no fim da instalação, com o comando para ler a palavra-passe do administrador \\
-% \hline
-% \end{tabularx}
-% \end{table}
+A tabela seguinte mostra os ficheiros principais.
+
+% [falta: confirmar os nomes dos ficheiros com o Chart]
+\begin{table}[H]
+\caption{Ficheiros principais do Helm Chart.}\label{tab:ficheiros-chart}
+\centering
+\begin{tabularx}{\textwidth}{|l|Y|}
+\hline
+\textbf{Ficheiro} & \textbf{Conteúdo} \\
+\hline
+\texttt{Chart.yaml} & Nome, descrição e versão do Chart \\
+\hline
+\texttt{values.yaml} & Valores por omissão, preparados para o \textit{Minikube} \\
+\hline
+\texttt{templates/components.yaml} & Deployment (com as \textit{probes} de saúde), Service e ConfigMap de cada componente sem estado \\
+\hline
+\texttt{templates/mysql.yaml} & StatefulSet, volume persistente (PVC) e Service de cada base de dados \\
+\hline
+\texttt{templates/ollama.yaml} & Deployment, volume e Service do \textit{Ollama}, e o descarregamento do modelo no primeiro arranque \\
+\hline
+\texttt{templates/secrets.yaml} & Palavras-passe e chaves \\
+\hline
+\texttt{templates/hpa.yaml} & Escalamento automático da API Gateway \\
+\hline
+\texttt{templates/orchestrator-rbac.yaml} & ServiceAccount e permissões do Orquestrador \\
+\hline
+\texttt{templates/NOTES.txt} & Mensagem no fim da instalação, com o comando para ler a palavra-passe do administrador \\
+\hline
+\end{tabularx}
+\end{table}
 
 \section{Parametrização}\label{sec:parametrizacao}
-O ficheiro \texttt{values.yaml} reunirá tudo o que pode mudar de uma instalação para outra. Para cada componente, será possível configurar a imagem, o número de réplicas, a porta, os recursos reservados e máximos de processador e de memória (\texttt{resources.requests} e \texttt{resources.limits}) e as variáveis de ambiente que não são secretas.
-% [entrega final] Por exemplo, a parte da Frota terá esta forma:
+O ficheiro \texttt{values.yaml} reúne tudo o que pode mudar de uma instalação para outra. Para cada componente, é possível configurar a imagem, o número de réplicas, a porta, os recursos reservados e máximos de processador e de memória (\texttt{resources.requests} e \texttt{resources.limits}) e as variáveis de ambiente que não são secretas.
+Por exemplo, a parte da Frota tem esta forma:
 
-% [entrega final] (bloco comentado na especificação)
-% {\small
-% \begin{verbatim}
-% fleet:
-%   image: ghcr.io/<dono>/orbi-fleet
-%   replicas: 1
-%   port: 3002
-%   resources:
-%     requests: { cpu: 50m, memory: 128Mi }
-%     limits: { cpu: 500m, memory: 384Mi }
-%   env:
-%     DB_HOST: mysql-fleet
-%     DB_NAME: fleet
-% \end{verbatim}
-% }
+% [falta: confirmar os valores com o Chart]
+{\small
+\begin{verbatim}
+fleet:
+  image: ghcr.io/luispereira1999/orbi-fleet
+  replicas: 1
+  port: 3002
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 384Mi }
+  env:
+    DB_HOST: mysql-fleet
+    DB_NAME: fleet
+\end{verbatim}
+}
 
-Os recursos reservados garantem que cada componente tem espaço no \textit{cluster}, e os máximos impedem que um componente com problemas consuma os recursos dos outros. A etiqueta das imagens será um valor comum a todos os componentes, para instalar sempre a mesma versão do sistema. Qualquer valor pode ser alterado no comando de instalação, com a opção \texttt{-{}-set}, ou num ficheiro de valores à parte. No fim do trabalho, um ficheiro de valores próprio para o AKS mudará apenas o que é diferente na \textit{cloud}, como o acesso por HTTPS e os recursos.
+Os recursos reservados garantem que cada componente tem espaço no \textit{cluster}, e os máximos impedem que um componente com problemas consuma os recursos dos outros. A etiqueta das imagens é um valor comum a todos os componentes, para instalar sempre a mesma versão do sistema. Qualquer valor pode ser alterado no comando de instalação, com a opção \texttt{-{}-set}, ou num ficheiro de valores à parte. Para o AKS, um ficheiro de valores próprio muda apenas o que é diferente na \textit{cloud}, como o acesso por HTTPS e os recursos.
 
-O \textit{Minikube} terá de ser iniciado com cerca de 8 GB de memória e quatro processadores, por causa do modelo de linguagem, e com o \textit{Calico}, para as NetworkPolicies.
-Precisará também do \textit{metrics-server}, de que se fala na secção seguinte.
-Depois de o \textit{cluster} estar preparado, todo o sistema vai instalar-se com um único comando:
+O \textit{Minikube} tem de ser iniciado com cerca de 8 GB de memória e quatro processadores, por causa do modelo de linguagem, e com o \textit{Calico}, para as NetworkPolicies.
+Precisa também do \textit{metrics-server}, de que se fala na secção seguinte.
+Depois de o \textit{cluster} estar preparado, todo o sistema instala-se com um único comando:
 
 {\small
 \begin{verbatim}
@@ -70,14 +72,16 @@ helm install orbi deploy/helm/orbi --namespace orbi --create-namespace
 }
 
 \section{Segredos, Escalamento e Ciclo de Vida}\label{sec:chart-segredos}
-Para o comando de instalação ser o único passo, o Helm gerará sozinho os segredos que não vêm de fora: as palavras-passe das bases de dados e do primeiro administrador e a chave privada que assina os \textit{tokens}. O Chart não terá, por isso, nenhuma palavra-passe fixa, e o comando para ver a do primeiro administrador será mostrado no fim da instalação. Assim, nenhum segredo fica guardado no repositório.
+Para o comando de instalação ser o único passo, o Helm gera sozinho os segredos que não vêm de fora: as palavras-passe das bases de dados e do primeiro administrador e a chave privada que assina os \textit{tokens}. O Chart não tem, por isso, nenhuma palavra-passe fixa, e o comando para ver a do primeiro administrador é mostrado no fim da instalação. Assim, nenhum segredo fica guardado no repositório.
 
-Numa atualização do Chart (\texttt{helm upgrade}), o Helm vai ler os Secrets que já existem no \textit{cluster} e vai mantê-los. Se as palavras-passe mudassem, os microsserviços deixariam de conseguir entrar nas bases de dados, e se a chave mudasse, todas as sessões dos utilizadores deixariam de ser válidas.
+Numa atualização do Chart (\texttt{helm upgrade}), o Helm lê os Secrets que já existem no \textit{cluster} e mantém-nos. Se as palavras-passe mudassem, os microsserviços deixariam de conseguir entrar nas bases de dados, e se a chave mudasse, todas as sessões dos utilizadores deixariam de ser válidas.
 
-A API Gateway terá um HPA, que aumentará o número de réplicas de uma até três quando o uso do processador passar de 70\% do valor reservado e o reduzirá quando a carga baixar. No \textit{Minikube}, o HPA precisa do \textit{metrics-server}, um extra que mede o uso de cada componente e se ativa com um comando. Os restantes componentes terão o número de réplicas indicado nos valores. O Orquestrador também o poderá alterar, mas uma alteração feita por ele às réplicas ou ao HPA volta ao valor do Chart num \texttt{helm upgrade}.
+A API Gateway tem um HPA, que aumenta o número de réplicas de uma até três quando o uso do processador passa de 70\% do valor reservado e o reduz quando a carga baixar. No \textit{Minikube}, o HPA precisa do \textit{metrics-server}, um extra que mede o uso de cada componente e se ativa com um comando. Os restantes componentes têm o número de réplicas indicado nos valores.
+% [falta: confirmar no Minikube o helm upgrade depois de uma alteração do Orquestrador]
+O Orquestrador também o pode alterar, mas uma alteração feita por ele às réplicas ou ao HPA volta ao valor do Chart num \texttt{helm upgrade}.
 
-O Chart servirá para todo o ciclo de vida do sistema: além da instalação, o \texttt{helm upgrade} aplicará novas versões, o \texttt{helm rollback} voltará a uma versão anterior se algo correr mal, e o \texttt{helm uninstall} removerá os componentes, mantendo os volumes e os Secrets, para os dados não se perderem por engano.
+O Chart serve para todo o ciclo de vida do sistema: além da instalação, o \texttt{helm upgrade} aplica novas versões e o \texttt{helm rollback} volta a uma versão anterior se algo correr mal.
 
-% [entrega final] A API Gateway será acessível de fora do \textit{cluster} através de um Service do tipo NodePort, e o comando \texttt{minikube service} mostra o endereço a usar.
+A API Gateway é acessível de fora do \textit{cluster} através de um Service do tipo NodePort, e o comando \texttt{minikube service} mostra o endereço a usar.
 
-% [entrega final] Por fim, o comando \texttt{helm uninstall} removerá todos os componentes de uma vez. Os volumes das bases de dados mantêm-se, para os dados não se perderem por engano, e apagam-se à parte quando já não forem precisos. Os Secrets com as palavras-passe também se mantêm, porque o \textit{MySQL} só lê a palavra-passe na primeira vez que cria os dados. Se fossem gerados de novo numa nova instalação, os microsserviços deixariam de conseguir entrar nas bases de dados. Para recomeçar do zero, apagam-se os volumes e os Secrets.
+Por fim, o comando \texttt{helm uninstall} remove todos os componentes de uma vez. Os volumes das bases de dados mantêm-se, para os dados não se perderem por engano, e apagam-se à parte quando já não forem precisos. Os Secrets com as palavras-passe também se mantêm, porque o \textit{MySQL} só lê a palavra-passe na primeira vez que cria os dados. Se fossem gerados outra vez numa nova instalação, os microsserviços deixariam de conseguir entrar nas bases de dados. Para recomeçar do zero, apagam-se os volumes e os Secrets.

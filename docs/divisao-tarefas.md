@@ -1,6 +1,6 @@
 # Divisão de tarefas: Sistemas de Computação na Cloud
 
-Atualizado a 22-11-2026 (as ações do Orquestrador foram repartidas: Luís Pereira faz o escalar, o HPA e o mudar recursos, Luís Ribeiro as NetworkPolicies e Daniel Sousa o LimitRange). Entrega final: **07-01-2027**.
+Atualizado a 27-11-2026 (o Orquestrador de Luís Pereira, com as três ações, está pronto para juntar, e o relatório está todo escrito como para entregar: ver as regras do relatório, no fim). Entrega final: **07-01-2027**.
 
 ## 1. Resumo
 
@@ -96,3 +96,12 @@ Combinado antes de começar, para se poder trabalhar ao mesmo tempo. Quem precis
 - Daniel Sousa pode começar já o Chart, com as imagens atuais construídas localmente.
 - O Orquestrador testa-se com simulações (Jest) e, quando o Chart existir, no Minikube.
 - Todos instalam o Minikube no seu computador para testar. O guia fica no `README.md` do Chart (Daniel Sousa).
+- Os testes Jest de todos os componentes, incluindo o Orquestrador, correm com `npm run test:unit` na raiz. A ação nova de cada pessoa leva os seus testes Jest e os seus pedidos na coleção do Postman do Orquestrador (`services/orchestrator/orchestrator-postman-collection.json`), como as três que já existem.
+
+## 5. Regras do relatório
+
+- **O relatório já está escrito como para entregar** (27-11-2026): o funcionamento no presente ("o Chart gera os Secrets") e o trabalho feito no passado ("os Dockerfiles passaram a ter duas etapas"), mesmo no que ainda não está feito. Cada capítulo continua a ser da pessoa da tabela do Resumo, que o ajusta ao que fizer de verdade.
+- **O que ainda não existe está marcado:** por cima de cada frase sobre uma parte por fazer há um comentário `% [falta: …]`, que não aparece no PDF (ex: `% [falta: Helm Chart]`). Quando a parte estiver feita, confirma-se que a frase está certa, corrige-se se for preciso e apaga-se a marca.
+- **Os valores que ainda não foram medidos aparecem no PDF como [a preencher]** (o tamanho das imagens no capítulo 4, a captura da *pipeline* no 7, o HTTPS e os custos do AKS no 8, e os resultados no Minikube no 9). Nunca se inventa um valor: mede-se e escreve-se.
+- Antes da entrega, não pode ficar nenhum `% [falta:` nem `[a preencher]` nos ficheiros `.tex` (procurar nos `docs/latex/chapters/` e no Resumo).
+- O relatório compila-se com `scripts\build-report-cloud.bat` (precisa do Docker Desktop ligado e do PDF fechado), que gera o `docs/relatorio-cloud.pdf`.
