@@ -123,6 +123,12 @@ function parseAction(body) {
             cpuPercent: action.cpuPercent
          };
 
+      case 'hpaOff':
+         return {
+            action: action.action,
+            component: action.component
+         };
+
       // pedidos não reconhecidos ('unsupported'): basta a ação, que as regras de segurança recusam logo
       default:
          return {

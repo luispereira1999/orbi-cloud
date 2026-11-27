@@ -81,6 +81,14 @@ describe('interpretInstruction', () => {
       expect(result.value).toEqual({ action: 'hpa', component: 'gateway', minReplicas: null, maxReplicas: 4, cpuPercent: 60 });
    });
 
+   test('ao desativar o HPA, devolve só a ação e o componente', async () => {
+      mockModelResponse('{"action": "hpaOff", "component": "gateway", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}');
+
+      const result = await interpretInstruction('Desliga o escalamento automático do gateway');
+
+      expect(result.value).toEqual({ action: 'hpaOff', component: 'gateway' });
+   });
+
    test('num pedido não reconhecido, devolve só a ação e o componente', async () => {
       mockModelResponse('{"action": "unsupported", "component": "", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}');
 

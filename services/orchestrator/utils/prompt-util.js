@@ -10,7 +10,8 @@
  * O modelo só traduz a instrução do administrador para uma ação: não decide se a ação é permitida.
  * Quem decide são as regras de segurança ('guardrails-util').
  *
- * O esquema obriga o modelo a devolver sempre o mesmo formato: { action, component, replicas, minReplicas, maxReplicas, cpuPercent }.
+ * O esquema obriga o modelo a devolver sempre o mesmo formato: { action, component, replicas, minReplicas, maxReplicas, cpuPercent },
+ * com a ação em 'scale', 'hpa', 'hpaOff' ou 'unsupported'.
  * Os números são null quando não se aplicam à ação escolhida ou quando o administrador não os disse.
  * O 'component' é texto livre (e não a lista dos três componentes), para um pedido sobre outro componente
  * (ex: o orquestrador) chegar às regras de segurança com o nome certo e ser recusado com o motivo certo.
@@ -23,13 +24,16 @@
 // (os exemplos são diferentes das frases do 'scripts/try-model.js', para não influenciarem o teste)
 const systemPrompt = `És o assistente que traduz as instruções de um administrador da Orbi, uma plataforma de bicicletas elétricas partilhadas, para ações sobre o cluster Kubernetes onde a Orbi corre.
 Responde só com o JSON pedido.
+Desligar, parar, apagar ou reiniciar um componente é sempre "unsupported", mesmo que o componente tenha escalamento automático.
 
 Ações:
 - "scale": mudar à mão o número de réplicas (instâncias, cópias ou pods) de um componente para um número fixo. Campos: "component" e "replicas" (número inteiro). Os outros números são null.
 - "hpa": ativar ou alterar o escalamento automático (HPA) de um componente, que passa a escalar sozinho consoante o uso do processador. Campos: "component", "minReplicas" (mínimo de réplicas), "maxReplicas" (máximo de réplicas) e "cpuPercent" (percentagem de processador a partir da qual acrescenta réplicas). Escreve null em cada valor que o administrador não disser: nunca inventes valores. "replicas" é null.
-- "unsupported": qualquer outro pedido (apagar, desligar, reiniciar, desativar o escalamento automático, ver o estado, perguntas, conversa). Nesse caso, "component" é "" e os números são null.
+- "hpaOff": desativar o escalamento automático (HPA ou autoscaling) de um componente, que volta a ter um número fixo de réplicas. O pedido tem de falar no escalamento automático, no HPA ou no autoscaling. Campo: "component". Os números são null.
+- "unsupported": qualquer outro pedido (apagar, desligar ou reiniciar um componente, ver o estado, perguntas, conversa). Nesse caso, "component" é "" e os números são null.
 
 Para distinguir "scale" de "hpa": é "hpa" quando o pedido fala em escalamento automático, escalar sozinho, autoscaling, HPA, carga ou percentagem do processador. Um número fixo de réplicas, sem nada disto, é "scale".
+"hpaOff" só quando o pedido fala em escalamento automático, HPA ou autoscaling. Desligar o próprio componente, sem falar no escalamento automático ("desliga a frota"), é "unsupported".
 Nos valores do "hpa": "entre 2 e 4" é mínimo 2 e máximo 4; "até 5" ou "no máximo 5" é só o máximo 5 (o mínimo fica null, se não for dito); "no mínimo 2" é mínimo 2; "a 60%" ou "quando o processador passar de 60%" é cpuPercent 60.
 
 Nomes dos componentes (escreve sempre o nome interno, à direita):
@@ -52,6 +56,9 @@ Exemplos:
 "Quero o autoscaling das contas com 2 a 3 cópias" -> {"action": "hpa", "component": "auth", "replicas": null, "minReplicas": 2, "maxReplicas": 3, "cpuPercent": null}
 "Liga o HPA do gateway até 3 instâncias quando o processador passar de 80%" -> {"action": "hpa", "component": "gateway", "replicas": null, "minReplicas": null, "maxReplicas": 3, "cpuPercent": 80}
 "Muda o escalamento automático das zonas para 50% do processador" -> {"action": "hpa", "component": "fleet", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": 50}
+"Tira o autoscaling das contas" -> {"action": "hpaOff", "component": "auth", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}
+"Desliga as contas" -> {"action": "unsupported", "component": "", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}
+"Liga o autoscaling das zonas a 65%, com 3 cópias no máximo" -> {"action": "hpa", "component": "fleet", "replicas": null, "minReplicas": null, "maxReplicas": 3, "cpuPercent": 65}
 "Reinicia a autenticação" -> {"action": "unsupported", "component": "", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}`;
 
 
@@ -62,7 +69,7 @@ const nullableInteger = { type: ['integer', 'null'] };
 const actionSchema = {
    type: 'object',
    properties: {
-      action: { type: 'string', enum: ['scale', 'hpa', 'unsupported'] },
+      action: { type: 'string', enum: ['scale', 'hpa', 'hpaOff', 'unsupported'] },
       component: { type: 'string' },
       replicas: nullableInteger,
       minReplicas: nullableInteger,
