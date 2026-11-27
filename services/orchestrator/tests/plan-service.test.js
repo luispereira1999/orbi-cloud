@@ -58,7 +58,7 @@ describe('checkPlan: escalar', () => {
       expect(result.value).toEqual({ allowed: true, action: action, manifest: manifest, currentValue: 1, newValue: 3 });
       expect(KubernetesService.getHpas).toHaveBeenCalledWith('fleet');
       expect(KubernetesService.getDeployment).toHaveBeenCalledWith('fleet');
-      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(manifest, true);
+      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(manifest, true, 'scale');
    });
 
    test('uma ação recusada pelas regras de segurança não faz o dry-run', async () => {
@@ -114,7 +114,7 @@ describe('checkPlan: HPA', () => {
       expect(result.value.currentValue).toBeNull();
       expect(result.value.newValue).toEqual({ minReplicas: 1, maxReplicas: 4, cpuPercent: 70 });
       expect(result.value.manifest.metadata.name).toBe('fleet');
-      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(result.value.manifest, true);
+      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(result.value.manifest, true, 'hpa');
    });
 
    test('sem HPA e sem o máximo, recusa (o máximo tem de ser dito)', async () => {
@@ -246,7 +246,7 @@ describe('checkPlan: mudar recursos', () => {
       const container = result.value.manifest.spec.template.spec.containers[0];
       expect(container.name).toBe('orbi-fleet');
       expect(container.resources.limits).toEqual({ cpu: '500m', memory: '512Mi' });
-      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(result.value.manifest, true);
+      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(result.value.manifest, true, 'resources');
    });
 
    test('recusa uma ação que não muda nenhum valor (nada dito)', async () => {
@@ -321,15 +321,15 @@ describe('applyPlan', () => {
       const result = await applyPlan(action);
 
       expect(result.value.allowed).toBe(true);
-      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(1, manifest, true);
-      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, manifest, false);
+      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(1, manifest, true, 'scale');
+      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, manifest, false, 'scale');
    });
 
    test('aplica o HPA completo', async () => {
       const result = await applyPlan(hpaAction({ maxReplicas: 4 }));
 
       expect(result.value.allowed).toBe(true);
-      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false);
+      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false, 'hpa');
       expect(result.value.manifest.spec).toMatchObject({ minReplicas: 1, maxReplicas: 4 });
    });
 
@@ -348,7 +348,7 @@ describe('applyPlan', () => {
       const result = await applyPlan({ action: 'resources', component: 'fleet', cpuRequest: null, cpuLimit: 800, memoryRequest: null, memoryLimit: null });
 
       expect(result.value.allowed).toBe(true);
-      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false);
+      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false, 'resources');
    });
 
    test('desativar o HPA: um erro do cluster ao apagar a sério passa (ex: o HPA já foi apagado)', async () => {

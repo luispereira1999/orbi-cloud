@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Orbi - Orquestrador",
-    "description": "Pedidos e testes do Orquestrador: ações escalar e HPA (criar, alterar e desativar). Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e repõe as de antes, e depois cria, altera e desativa o HPA da Frota, deixando o cluster como estava. Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
+    "description": "Pedidos e testes do Orquestrador: ações escalar, HPA (criar, alterar e desativar) e mudar recursos. Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e repõe as de antes, cria, altera e desativa o HPA da Frota, e muda os recursos da Frota e repõe os de antes, deixando o cluster como estava. Mudar os recursos troca o pod da Frota (o Deployment de teste tem de ter recursos definidos e um só container). Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -506,7 +506,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"instruction\": \"Escala a autenticação para 20 réplicas\"\n}"
+              "raw": "{\n  \"instruction\": \"Escala a frota para 20 réplicas\"\n}"
             }
           }
         },
@@ -1451,6 +1451,306 @@
       ]
     },
     {
+      "name": "Mudar recursos (usam o modelo de linguagem)",
+      "item": [
+        {
+          "name": "Plano: mudar só o processador máximo da frota (o resto fica como está)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed).to.eql(true));",
+                  "pm.test('Ação: processador máximo a 300m, e o resto com os valores atuais', () => {",
+                  "   pm.expect(plan.action.action).to.eql('resources');",
+                  "   pm.expect(plan.action.component).to.eql('fleet');",
+                  "   pm.expect(plan.action.cpuLimit).to.eql(300);",
+                  "   pm.expect(plan.action.cpuRequest).to.eql(plan.currentValue.cpuRequest);",
+                  "   pm.expect(plan.action.memoryRequest).to.eql(plan.currentValue.memoryRequest);",
+                  "   pm.expect(plan.action.memoryLimit).to.eql(plan.currentValue.memoryLimit);",
+                  "});",
+                  "pm.test('Manifesto: os recursos do container do Deployment fleet', () => {",
+                  "   pm.expect(plan.manifest.kind).to.eql('Deployment');",
+                  "   pm.expect(plan.manifest.metadata.name).to.eql('fleet');",
+                  "   pm.expect(plan.manifest.spec.template.spec.containers[0].resources.limits.cpu).to.eql('300m');",
+                  "});",
+                  "// guarda a ação, para a aplicar, e os recursos de antes, para os repor no fim",
+                  "pm.collectionVariables.set('resourcesAction', JSON.stringify(plan.action));",
+                  "pm.collectionVariables.set('resourcesRestore', JSON.stringify({ action: 'resources', component: 'fleet', ...plan.currentValue }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe a frota com 300m de processador máximo\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Aplicar: mudar o processador máximo da frota",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));",
+                  "pm.test('Processador máximo a 300m', () => pm.expect(pm.response.json().data[0].newValue.cpuLimit).to.eql(300));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{resourcesAction}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Plano recusado: processador acima do máximo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Ação: mudar recursos', () => pm.expect(plan.action.action).to.eql('resources'));",
+                  "pm.test('Plano recusado', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Motivo: O processador tem de estar entre', () => pm.expect(plan.reason).to.include('O processador tem de estar entre'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Dá 4 núcleos à frota\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Plano recusado: memória acima do máximo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Ação: mudar recursos', () => pm.expect(plan.action.action).to.eql('resources'));",
+                  "pm.test('Plano recusado', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Motivo: A memória tem de estar entre', () => pm.expect(plan.reason).to.include('A memória tem de estar entre'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe a frota com 2 GB de memória máxima\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Aplicar recusado: processador reservado acima do máximo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O processador reservado não pode ser maior do que o máximo.', () => pm.expect(pm.response.json().message).to.include('O processador reservado não pode ser maior do que o máximo.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"action\": \"resources\",\n    \"component\": \"fleet\",\n    \"cpuRequest\": 300,\n    \"cpuLimit\": 100,\n    \"memoryRequest\": 64,\n    \"memoryLimit\": 128\n  }\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Aplicar recusado: recursos do Ollama",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: Só se podem alterar a API Gateway, a Autenticação e a Frota.', () => pm.expect(pm.response.json().message).to.include('Só se podem alterar a API Gateway, a Autenticação e a Frota.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"action\": \"resources\",\n    \"component\": \"ollama\",\n    \"cpuRequest\": 100,\n    \"cpuLimit\": 500,\n    \"memoryRequest\": 128,\n    \"memoryLimit\": 256\n  }\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Repor os recursos de antes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));",
+                  "pm.test('Recursos como estavam', () => {",
+                  "   const restore = JSON.parse(pm.collectionVariables.get('resourcesRestore'));",
+                  "   const value = pm.response.json().data[0].newValue;",
+                  "   pm.expect(value).to.eql({ cpuRequest: restore.cpuRequest, cpuLimit: restore.cpuLimit, memoryRequest: restore.memoryRequest, memoryLimit: restore.memoryLimit });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{resourcesRestore}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        }
+      ]
+    },
+    {
       "name": "Limpeza",
       "item": [
         {
@@ -1569,6 +1869,14 @@
     },
     {
       "key": "hpaOffAction",
+      "value": ""
+    },
+    {
+      "key": "resourcesAction",
+      "value": ""
+    },
+    {
+      "key": "resourcesRestore",
       "value": ""
     }
   ]

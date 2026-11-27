@@ -234,21 +234,29 @@ describe('getHpas', () => {
 describe('applyManifest', () => {
    const manifest = { apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'fleet', namespace: 'orbi' }, spec: { replicas: 4 } };
 
-   test('no dry-run envia o manifesto com o server-side apply, o gestor e o force, e dryRun All', async () => {
+   test('no dry-run envia o manifesto com o server-side apply, o gestor da ação e o force, e dryRun All', async () => {
       mockApi.patch.mockResolvedValue({ spec: { replicas: 4 } });
 
-      const result = await loadService().applyManifest(manifest, true);
+      const result = await loadService().applyManifest(manifest, true, 'scale');
 
-      expect(mockApi.patch).toHaveBeenCalledWith(manifest, undefined, 'All', 'orbi-orchestrator', true, 'application/apply-patch+yaml');
+      expect(mockApi.patch).toHaveBeenCalledWith(manifest, undefined, 'All', 'orbi-orchestrator-scale', true, 'application/apply-patch+yaml');
       expect(result.value).toEqual({ spec: { replicas: 4 } });
    });
 
    test('ao aplicar a sério não envia o dryRun', async () => {
       mockApi.patch.mockResolvedValue({});
 
-      await loadService().applyManifest(manifest, false);
+      await loadService().applyManifest(manifest, false, 'scale');
 
       expect(mockApi.patch.mock.calls[0][2]).toBeUndefined();
+   });
+
+   test.each(['scale', 'hpa', 'resources'])('cada ação tem o seu gestor (%s), para não apagar os campos das outras', async (action) => {
+      mockApi.patch.mockResolvedValue({});
+
+      await loadService().applyManifest(manifest, true, action);
+
+      expect(mockApi.patch.mock.calls[0][3]).toBe(`orbi-orchestrator-${action}`);
    });
 
    test('um manifesto recusado pelo cluster passa com o código (ex: 422)', async () => {

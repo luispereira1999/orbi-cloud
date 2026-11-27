@@ -220,9 +220,9 @@ function refuse(reason) {
  * @return  Object: a resposta do cluster ({ value })
  */
 function sendToCluster(action, manifest, dryRun) {
-   // desativar o HPA: apaga o HPA pelo nome; as outras ações aplicam o manifesto
+   // desativar o HPA: apaga o HPA pelo nome; as outras ações aplicam o manifesto, cada uma com o seu dono dos campos
    if (action.action === 'hpaOff')
       return KubernetesService.deleteHpa(manifest.metadata.name, dryRun);
 
-   return KubernetesService.applyManifest(manifest, dryRun);
+   return KubernetesService.applyManifest(manifest, dryRun, action.action);
 }

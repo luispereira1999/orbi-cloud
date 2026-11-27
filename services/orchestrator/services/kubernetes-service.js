@@ -7,6 +7,10 @@
  *
  * As alterações são enviadas com o 'server-side apply': o Kubernetes junta os campos do manifesto ao objeto que já existe.
  * O Orquestrador fica como dono desses campos (opção 'force'), mesmo que tenham sido postos pelo Helm.
+ * Cada ação tem o seu nome de dono (gestor), ex: 'orbi-orchestrator-scale' e 'orbi-orchestrator-resources'.
+ * Com um só nome, aplicar uma ação apagava os campos que outra ação tinha posto no mesmo objeto
+ * (ex: escalar apagava o processador máximo posto ao mudar os recursos), porque o Kubernetes considera que
+ * um gestor já não quer os campos que deixou de enviar.
  * A única coisa que o Orquestrador apaga é um HPA, para desativar o escalamento automático ('deleteHpa', que só sabe apagar HPA).
  *
  * Todas as funções devolvem um objeto { value }.
@@ -22,8 +26,8 @@ const { namespace } = require('../utils/manifest-util');
 const { parseCpu, parseMemory } = require('../utils/quantity-util');
 
 
-// nome com que o Orquestrador fica registado como dono dos campos que altera
-const fieldManager = 'orbi-orchestrator';
+// início do nome com que o Orquestrador fica registado como dono dos campos que altera (segue-se o nome da ação)
+const fieldManagerPrefix = 'orbi-orchestrator';
 
 // ligação ao cluster: dentro de um pod pela ServiceAccount, fora dele pelo '~/.kube/config'
 const kubeConfig = new k8s.KubeConfig();
@@ -104,14 +108,15 @@ module.exports = {
     *
     * @param   Object   manifest  manifesto parcial, construído pelo 'manifest-util'
     * @param   Boolean  dryRun    true para só validar, false para aplicar
+    * @param   String   action    nome da ação (ex: 'scale'), que dá o nome do dono dos campos (ex: 'orbi-orchestrator-scale')
     * @return  Object: { value: o objeto como ficou (ou ficaria, no dry-run) no cluster }
     */
-   applyManifest: async (manifest, dryRun) => {
+   applyManifest: async (manifest, dryRun, action) => {
       const result = await callCluster(() => objectApi.patch(
          manifest,
          undefined, // pretty: resposta formatada para pessoas (não é preciso)
          dryRun ? 'All' : undefined,
-         fieldManager,
+         `${fieldManagerPrefix}-${action}`, // um dono por ação, para uma ação não apagar os campos de outra
          true, // force: o Orquestrador fica como dono dos campos que altera
          k8s.PatchStrategy.ServerSideApply
       ));

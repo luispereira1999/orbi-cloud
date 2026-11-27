@@ -21,8 +21,9 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *     description: >
  *       O modelo de linguagem traduz a instrução numa ação, que é validada pelas regras de segurança e pelo cluster (dry-run), sem alterar nada.
  *       Uma ação recusada também é um plano, com 'allowed' a false e o motivo em 'reason'.
- *       Ações: escalar ('scale'), criar ou alterar o escalamento automático ('hpa') e desativá-lo ('hpaOff'). No HPA, os valores que o administrador não disser
- *       ficam com os do HPA atual (ou, sem HPA, mínimo 1 e processador a 70%), e o plano devolve a ação completa.
+ *       Ações: escalar ('scale'), criar ou alterar o escalamento automático ('hpa'), desativá-lo ('hpaOff') e mudar os recursos ('resources').
+ *       No HPA, os valores que o administrador não disser ficam com os do HPA atual (ou, sem HPA, mínimo 1 e processador a 70%);
+ *       nos recursos, ficam com os atuais do Deployment (processador em milésimos de núcleo e memória em MiB). O plano devolve a ação completa.
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
@@ -38,6 +39,9 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *             hpaOff:
  *               summary: Desativar o HPA
  *               value: { instruction: 'Desliga o escalamento automático da frota' }
+ *             resources:
+ *               summary: Mudar recursos
+ *               value: { instruction: 'Põe a frota com meio núcleo de processador máximo' }
  *     responses:
  *       200:
  *         description: Plano criado (a ação pode ter sido permitida ou recusada).
@@ -91,6 +95,26 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *                       manifest: { apiVersion: 'autoscaling/v2', kind: 'HorizontalPodAutoscaler', metadata: { name: 'fleet', namespace: 'orbi' } }
  *                       currentValue: { minReplicas: 1, maxReplicas: 4, cpuPercent: 70 }
  *                       newValue: null
+ *               resources:
+ *                 summary: Mudar recursos (os valores não ditos ficam como estão)
+ *                 value:
+ *                   status: 200
+ *                   success: true
+ *                   message: 'Plano criado.'
+ *                   data:
+ *                     - instruction: 'Põe a frota com meio núcleo de processador máximo'
+ *                       action: { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 }
+ *                       allowed: true
+ *                       manifest:
+ *                         apiVersion: 'apps/v1'
+ *                         kind: 'Deployment'
+ *                         metadata: { name: 'fleet', namespace: 'orbi' }
+ *                         spec:
+ *                           template:
+ *                             spec:
+ *                               containers: [{ name: 'fleet', resources: { requests: { cpu: '100m', memory: '128Mi' }, limits: { cpu: '500m', memory: '256Mi' } } }]
+ *                       currentValue: { cpuRequest: 100, cpuLimit: 250, memoryRequest: 128, memoryLimit: 256 }
+ *                       newValue: { cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 }
  *               recusada:
  *                 summary: Recusada (componente com HPA)
  *                 value:
@@ -160,6 +184,9 @@ router.post('/plan', [checkToken, checkRole('admin')], orchestratorController.cr
  *             hpaOff:
  *               summary: Desativar o HPA
  *               value: { action: { action: 'hpaOff', component: 'fleet' } }
+ *             resources:
+ *               summary: Mudar recursos
+ *               value: { action: { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 } }
  *     responses:
  *       200:
  *         description: A alteração foi aplicada.
