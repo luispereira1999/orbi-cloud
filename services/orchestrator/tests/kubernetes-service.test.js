@@ -80,38 +80,78 @@ describe('autenticação no cluster', () => {
 });
 
 
-describe('getReplicas', () => {
-   test('lê o Deployment do componente no namespace da Orbi e devolve as réplicas', async () => {
-      mockApi.readNamespacedDeployment.mockResolvedValue({ spec: { replicas: 2 } });
+describe('getDeployment', () => {
+   // Deployment como o cluster o devolve, com um container e os seus recursos
+   const deployment = (fields = {}, resources = { requests: { cpu: '100m', memory: '128Mi' }, limits: { cpu: '0.5', memory: '1Gi' } }) => ({
+      spec: { replicas: 2, template: { spec: { containers: [{ name: 'fleet', image: 'nginx', resources }] } }, ...fields }
+   });
 
-      const result = await loadService().getReplicas('fleet');
+   test('lê o Deployment no namespace da Orbi e devolve as réplicas e os recursos, em milésimos de núcleo e MiB', async () => {
+      mockApi.readNamespacedDeployment.mockResolvedValue(deployment());
+
+      const result = await loadService().getDeployment('fleet');
 
       expect(mockApi.readNamespacedDeployment).toHaveBeenCalledWith({ name: 'fleet', namespace: 'orbi' });
-      expect(result.value).toBe(2);
+      expect(result.value).toEqual({
+         replicas: 2,
+         containers: [{ name: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 1024 }]
+      });
    });
 
    test('sem o campo replicas devolve 1 (o valor do Kubernetes)', async () => {
-      mockApi.readNamespacedDeployment.mockResolvedValue({ spec: {} });
+      mockApi.readNamespacedDeployment.mockResolvedValue(deployment({ replicas: undefined }));
 
-      expect((await loadService().getReplicas('fleet')).value).toBe(1);
+      expect((await loadService().getDeployment('fleet')).value.replicas).toBe(1);
+   });
+
+   test('um valor que não está definido vem a null (ex: sem limits)', async () => {
+      mockApi.readNamespacedDeployment.mockResolvedValue(deployment({}, { requests: { cpu: '100m' } }));
+
+      expect((await loadService().getDeployment('fleet')).value.containers[0]).toEqual({
+         name: 'fleet', cpuRequest: 100, cpuLimit: null, memoryRequest: null, memoryLimit: null
+      });
+   });
+
+   test('um container sem recursos tem os quatro valores a null', async () => {
+      mockApi.readNamespacedDeployment.mockResolvedValue(deployment({}, null));
+
+      expect((await loadService().getDeployment('fleet')).value.containers[0]).toEqual({
+         name: 'fleet', cpuRequest: null, cpuLimit: null, memoryRequest: null, memoryLimit: null
+      });
+   });
+
+   test('uma memória que não é um número inteiro de MiB vem a null (ex: 500M)', async () => {
+      mockApi.readNamespacedDeployment.mockResolvedValue(deployment({}, { limits: { memory: '500M' }, requests: { memory: '0.5Gi' } }));
+
+      const container = (await loadService().getDeployment('fleet')).value.containers[0];
+
+      expect(container.memoryLimit).toBeNull();
+      expect(container.memoryRequest).toBe(512);
+   });
+
+   test('devolve todos os containers (o plan-service recusa quando há mais de um)', async () => {
+      const spec = { template: { spec: { containers: [{ name: 'fleet' }, { name: 'sidecar' }] } } };
+      mockApi.readNamespacedDeployment.mockResolvedValue({ spec });
+
+      expect((await loadService().getDeployment('fleet')).value.containers.map(container => container.name)).toEqual(['fleet', 'sidecar']);
    });
 
    test('um Deployment que não existe devolve null', async () => {
       mockApi.readNamespacedDeployment.mockRejectedValue(apiError(404));
 
-      expect((await loadService().getReplicas('fleet')).value).toBeNull();
+      expect((await loadService().getDeployment('fleet')).value).toBeNull();
    });
 
    test('outro erro do cluster (ex: sem permissão) passa com o código', async () => {
       mockApi.readNamespacedDeployment.mockRejectedValue(apiError(403));
 
-      await expect(loadService().getReplicas('fleet')).rejects.toMatchObject({ code: 403 });
+      await expect(loadService().getDeployment('fleet')).rejects.toMatchObject({ code: 403 });
    });
 
    test('sem ligação ao cluster lança um ClusterUnavailableError', async () => {
       mockApi.readNamespacedDeployment.mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
 
-      await expect(loadService().getReplicas('fleet')).rejects.toMatchObject({ name: 'ClusterUnavailableError' });
+      await expect(loadService().getDeployment('fleet')).rejects.toMatchObject({ name: 'ClusterUnavailableError' });
    });
 });
 

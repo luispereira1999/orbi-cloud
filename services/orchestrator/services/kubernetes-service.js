@@ -19,6 +19,7 @@
 
 const k8s = require('@kubernetes/client-node');
 const { namespace } = require('../utils/manifest-util');
+const { parseCpu, parseMemory } = require('../utils/quantity-util');
 
 
 // nome com que o Orquestrador fica registado como dono dos campos que altera
@@ -39,17 +40,31 @@ const objectApi = k8s.KubernetesObjectApi.makeApiClient(kubeConfig);
 
 module.exports = {
    /**
-    * Obter o número atual de réplicas do Deployment de um componente.
+    * Obter o Deployment de um componente: as réplicas e os recursos de cada container.
+    * Uma só leitura serve todas as ações: confirma que o Deployment existe, dá as réplicas (escalar) e os recursos (mudar recursos).
     *
     * @param   String  component  nome do componente, igual ao do Deployment (ex: 'fleet')
-    * @return  Object: { value: número de réplicas, ou null se o Deployment não existir }
+    * @return  Object: { value: { replicas, containers: [{ name, cpuRequest, cpuLimit, memoryRequest, memoryLimit }] },
+    *          ou null se o Deployment não existir } (processador em milésimos de núcleo e memória em MiB;
+    *          um valor que não esteja definido, ou uma memória que não seja um número inteiro de MiB, vem a null)
     */
-   getReplicas: async (component) => {
+   getDeployment: async (component) => {
       try {
          const deployment = await callCluster(() => appsApi.readNamespacedDeployment({ name: component, namespace: namespace }));
 
-         // sem o campo 'replicas', o Kubernetes usa uma réplica
-         return { 'value': deployment.spec?.replicas ?? 1 };
+         return {
+            'value': {
+               // sem o campo 'replicas', o Kubernetes usa uma réplica
+               replicas: deployment.spec?.replicas ?? 1,
+               containers: (deployment.spec?.template?.spec?.containers ?? []).map(container => ({
+                  name: container.name,
+                  cpuRequest: parseCpu(container.resources?.requests?.cpu),
+                  cpuLimit: parseCpu(container.resources?.limits?.cpu),
+                  memoryRequest: toMebibytes(parseMemory(container.resources?.requests?.memory)),
+                  memoryLimit: toMebibytes(parseMemory(container.resources?.limits?.memory))
+               }))
+            }
+         };
       } catch (exception) {
          if (exception.code === 404)
             return { 'value': null };
@@ -146,6 +161,22 @@ async function callCluster(request) {
 
       throw error;
    }
+}
+
+
+/**
+ * Passar uma memória de bytes a MiB (a unidade das ações).
+ *
+ * @param   Number  bytes  memória em bytes, ou null
+ * @return  Number: memória em MiB, ou null se não for um número inteiro de MiB (ex: '500M'), para não a arredondar sem aviso
+ */
+function toMebibytes(bytes) {
+   if (bytes === null)
+      return null;
+
+   const mebibytes = bytes / 1024 ** 2;
+
+   return Number.isInteger(mebibytes) ? mebibytes : null;
 }
 
 

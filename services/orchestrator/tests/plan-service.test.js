@@ -8,7 +8,7 @@
  */
 
 
-jest.mock('../services/kubernetes-service', () => ({ getHpas: jest.fn(), getReplicas: jest.fn(), applyManifest: jest.fn(), deleteHpa: jest.fn() }));
+jest.mock('../services/kubernetes-service', () => ({ getHpas: jest.fn(), getDeployment: jest.fn(), applyManifest: jest.fn(), deleteHpa: jest.fn() }));
 
 const KubernetesService = require('../services/kubernetes-service');
 const { checkPlan, applyPlan } = require('../services/plan-service');
@@ -45,7 +45,7 @@ function hpaAction(fields) {
 
 beforeEach(() => {
    KubernetesService.getHpas.mockResolvedValue({ value: [] });
-   KubernetesService.getReplicas.mockResolvedValue({ value: 1 });
+   KubernetesService.getDeployment.mockResolvedValue({ value: { replicas: 1, containers: [{ name: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 }] } });
    KubernetesService.applyManifest.mockResolvedValue({ value: {} });
    KubernetesService.deleteHpa.mockResolvedValue({ value: {} });
 });
@@ -57,7 +57,7 @@ describe('checkPlan: escalar', () => {
 
       expect(result.value).toEqual({ allowed: true, action: action, manifest: manifest, currentValue: 1, newValue: 3 });
       expect(KubernetesService.getHpas).toHaveBeenCalledWith('fleet');
-      expect(KubernetesService.getReplicas).toHaveBeenCalledWith('fleet');
+      expect(KubernetesService.getDeployment).toHaveBeenCalledWith('fleet');
       expect(KubernetesService.applyManifest).toHaveBeenCalledWith(manifest, true);
    });
 
@@ -65,7 +65,7 @@ describe('checkPlan: escalar', () => {
       const result = await checkPlan({ action: 'scale', component: 'fleet', replicas: 50 });
 
       expect(result.value).toEqual({ allowed: false, reason: 'O número de réplicas tem de estar entre 1 e 5.' });
-      expect(KubernetesService.getReplicas).not.toHaveBeenCalled();
+      expect(KubernetesService.getDeployment).not.toHaveBeenCalled();
       expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
    });
 
@@ -79,7 +79,7 @@ describe('checkPlan: escalar', () => {
    });
 
    test('recusa se o Deployment não existir no cluster', async () => {
-      KubernetesService.getReplicas.mockResolvedValue({ value: null });
+      KubernetesService.getDeployment.mockResolvedValue({ value: null });
 
       const result = await checkPlan(action);
 
@@ -170,7 +170,7 @@ describe('checkPlan: HPA', () => {
    });
 
    test('recusa se o Deployment não existir no cluster', async () => {
-      KubernetesService.getReplicas.mockResolvedValue({ value: null });
+      KubernetesService.getDeployment.mockResolvedValue({ value: null });
 
       const result = await checkPlan(hpaAction({ maxReplicas: 3 }));
 

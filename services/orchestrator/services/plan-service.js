@@ -48,8 +48,8 @@ module.exports = {
          return refuse(guardrails.reason);
 
       // 4. o Deployment tem de existir (no escalar, dá também as réplicas atuais)
-      const currentReplicas = await KubernetesService.getReplicas(fullAction.component);
-      if (currentReplicas.value === null)
+      const deployment = await KubernetesService.getDeployment(fullAction.component);
+      if (deployment.value === null)
          return refuse(`O componente '${fullAction.component}' não existe no cluster.`);
 
       // 5. manifesto
@@ -71,7 +71,7 @@ module.exports = {
             allowed: true,
             action: fullAction,
             manifest: manifest,
-            ...getValues(fullAction, cluster.hpa, currentReplicas.value)
+            ...getValues(fullAction, cluster.hpa, deployment.value.replicas)
          }
       };
    },
