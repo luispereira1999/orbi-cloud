@@ -127,6 +127,38 @@ describe('checkAction: HPA', () => {
 });
 
 
+describe('checkAction: desativar o HPA', () => {
+   test.each(['gateway', 'auth', 'fleet'])('permite desativar o HPA do componente %s', (component) => {
+      expect(checkAction({ action: 'hpaOff', component: component }, { hpa: { name: component } })).toEqual({ allowed: true });
+   });
+
+   test.each([
+      ['gateway', 'A API Gateway'],
+      ['auth', 'A Autenticação'],
+      ['fleet', 'A Frota']
+   ])('recusa desativar o HPA do componente %s se não tiver HPA', (component, name) => {
+      expect(checkAction({ action: 'hpaOff', component: component }, noHpa)).toEqual({
+         allowed: false,
+         reason: `${name} não tem escalamento automático (HPA).`
+      });
+   });
+
+   test.each(['orchestrator', 'mysql-fleet', 'ollama'])('recusa desativar o HPA do componente %p', (component) => {
+      expect(checkAction({ action: 'hpaOff', component: component }, { hpa: { name: component } }).reason)
+         .toBe('Só se podem alterar a API Gateway, a Autenticação e a Frota.');
+   });
+
+   test('recusa campos a mais (ex: os valores do HPA)', () => {
+      expect(checkAction({ action: 'hpaOff', component: 'fleet', maxReplicas: 3 }, { hpa: { name: 'fleet' } }).reason)
+         .toBe('A ação tem campos inesperados.');
+   });
+
+   test('recusa o nome com hífen (o nome da ação é hpaOff)', () => {
+      expect(checkAction({ action: 'hpa-off', component: 'fleet' }, { hpa: { name: 'fleet' } }).reason).toBe('A ação não é permitida.');
+   });
+});
+
+
 describe('checkAction: ações não permitidas', () => {
    test('recusa um pedido que o modelo não reconheceu como uma ação', () => {
       expect(checkAction({ action: 'unsupported', component: '', replicas: 0 }, noHpa)).toEqual({

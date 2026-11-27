@@ -6,17 +6,19 @@
  *
  * Formato das ações:
  *   - escalar: { action: 'scale', component: 'fleet', replicas: 4 };
- *   - HPA: { action: 'hpa', component: 'gateway', minReplicas: 1, maxReplicas: 3, cpuPercent: 70 }.
+ *   - HPA: { action: 'hpa', component: 'gateway', minReplicas: 1, maxReplicas: 3, cpuPercent: 70 };
+ *   - HPA (desativar): { action: 'hpaOff', component: 'gateway' }.
  * O namespace não faz parte da ação: o Orquestrador usa sempre o seu, da configuração.
  *
- * @updatedAt  26-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
 // ações permitidas, com os campos que cada uma tem de ter (e só esses)
 const actions = {
    scale: ['action', 'component', 'replicas'],
-   hpa: ['action', 'component', 'minReplicas', 'maxReplicas', 'cpuPercent']
+   hpa: ['action', 'component', 'minReplicas', 'maxReplicas', 'cpuPercent'],
+   hpaOff: ['action', 'component']
 };
 
 // componentes que o Orquestrador pode alterar, pelo nome do Deployment
@@ -88,8 +90,12 @@ module.exports = {
          case 'scale':
             return checkScale(action, cluster);
 
+         // ação HPA: criar ou alterar ('hpa') e desativar ('hpaOff')
          case 'hpa':
             return checkHpa(action);
+
+         case 'hpaOff':
+            return checkHpaOff(action, cluster);
 
          // não deve acontecer: as ações sem regras próprias já foram recusadas acima
          default:
@@ -146,6 +152,22 @@ function checkHpa(action) {
    // o mínimo pode ser igual ao máximo (réplicas fixas), mas nunca maior
    if (action.minReplicas > action.maxReplicas)
       return refuse('O mínimo de réplicas não pode ser maior do que o máximo.');
+
+   return { allowed: true };
+}
+
+
+/**
+ * Verificar as regras da ação de desativar o HPA (apagar o escalamento automático).
+ *
+ * @param   Object  action   ação de desativar (ex: { action: 'hpaOff', component: 'gateway' })
+ * @param   Object  cluster  { hpa }: o HPA do componente, ou null
+ * @return  Object: { allowed: true }, ou { allowed: false, reason }
+ */
+function checkHpaOff(action, cluster) {
+   // só se desativa o que existe
+   if (!cluster.hpa)
+      return refuse(`${componentNames[action.component]} não tem escalamento automático (HPA).`);
 
    return { allowed: true };
 }
