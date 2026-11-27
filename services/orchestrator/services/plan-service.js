@@ -3,11 +3,14 @@
  *
  * Validar uma ação:
  *   1. ler os HPA do componente no cluster (o nome e os valores atuais; com dois para o mesmo Deployment, recusa);
- *   2. completar a ação (ex: no HPA, os valores não ditos ficam com os do HPA atual ou os de omissão);
- *   3. as regras de segurança ('guardrails-util', sem rede), com a ação completa e o que se leu do cluster;
- *   4. confirmar que o Deployment existe (no escalar, dá também as réplicas atuais);
- *   5. o manifesto, construído a partir da ação completa;
- *   6. o dry-run: o cluster valida a alteração sem a fazer.
+ *   2. ler o Deployment do componente (as réplicas e os recursos de cada container);
+ *   3. confirmar que o Deployment existe (só para os três componentes: os outros são recusados pelas regras de segurança);
+ *   4. nos recursos, confirmar que o Deployment só tem um container (com mais, não se sabe qual alterar);
+ *   5. completar a ação (no HPA, os valores não ditos ficam com os do HPA atual ou os de omissão;
+ *      nos recursos, com os recursos atuais do Deployment);
+ *   6. as regras de segurança ('guardrails-util', sem rede), com a ação completa e o que se leu do cluster;
+ *   7. o manifesto, construído a partir da ação completa;
+ *   8. o dry-run: o cluster valida a alteração sem a fazer.
  *
  * Aplicar uma ação é enviar o manifesto com o 'server-side apply', exceto ao desativar o HPA, em que se apaga o HPA.
  *
@@ -20,7 +23,7 @@
 
 
 const KubernetesService = require('./kubernetes-service');
-const { checkAction, defaultHpaMinReplicas, defaultCpuPercent } = require('../utils/guardrails-util');
+const { checkAction, components, defaultHpaMinReplicas, defaultCpuPercent } = require('../utils/guardrails-util');
 const { buildManifest } = require('../utils/manifest-util');
 
 
@@ -37,25 +40,43 @@ module.exports = {
       if (hpas.value.length > 1)
          return refuse(`O componente '${action.component}' tem mais do que um HPA: não se sabe qual alterar.`);
 
-      const cluster = { hpa: hpas.value[0] ?? null };
+      // 2. Deployment do componente (as réplicas e os recursos de cada container)
+      const deployment = await KubernetesService.getDeployment(action?.component);
 
-      // 2. ação completa (no HPA, os valores não ditos ficam com os do HPA atual ou os de omissão)
-      const fullAction = completeAction(action, cluster.hpa);
+      // 3. um dos três componentes tem de existir no cluster (os outros são recusados pelas regras de segurança, com o motivo certo)
+      if (components.includes(action?.component) && deployment.value === null)
+         return refuse(`O componente '${action.component}' não existe no cluster.`);
 
-      // 3. regras de segurança
+      // 4. nos recursos, com mais do que um container, não se sabe qual alterar
+      const containers = deployment.value?.containers ?? [];
+      if (action?.action === 'resources' && containers.length > 1)
+         return refuse(`O componente '${action.component}' tem mais do que um container: não se sabe qual alterar.`);
+
+      // o que se leu do cluster: o HPA e os recursos atuais, com o nome do único container
+      const container = containers.length === 1 ? containers[0] : null;
+      const cluster = {
+         hpa: hpas.value[0] ?? null,
+         resources: container && {
+            container: container.name,
+            cpuRequest: container.cpuRequest,
+            cpuLimit: container.cpuLimit,
+            memoryRequest: container.memoryRequest,
+            memoryLimit: container.memoryLimit
+         }
+      };
+
+      // 5. ação completa (os valores não ditos)
+      const fullAction = completeAction(action, cluster);
+
+      // 6. regras de segurança
       const guardrails = checkAction(fullAction, cluster);
       if (!guardrails.allowed)
          return refuse(guardrails.reason);
 
-      // 4. o Deployment tem de existir (no escalar, dá também as réplicas atuais)
-      const deployment = await KubernetesService.getDeployment(fullAction.component);
-      if (deployment.value === null)
-         return refuse(`O componente '${fullAction.component}' não existe no cluster.`);
-
-      // 5. manifesto
+      // 7. manifesto
       const manifest = buildManifest(fullAction, cluster);
 
-      // 6. dry-run (ou ensaio do apagar, no hpaOff): um erro do cluster aqui (ex: sem permissão ou manifesto inválido) recusa a ação
+      // 8. dry-run (ou ensaio do apagar, no hpaOff): um erro do cluster aqui (ex: sem permissão ou manifesto inválido) recusa a ação
       try {
          await sendToCluster(fullAction, manifest, true);
       } catch (exception) {
@@ -71,7 +92,7 @@ module.exports = {
             allowed: true,
             action: fullAction,
             manifest: manifest,
-            ...getValues(fullAction, cluster.hpa, deployment.value.replicas)
+            ...getValues(fullAction, cluster, deployment.value.replicas)
          }
       };
    },
@@ -98,22 +119,35 @@ module.exports = {
 /**
  * Completar uma ação com os valores que o administrador não disse.
  * No HPA, cada valor null fica com o do HPA atual, ou, sem HPA, com o de omissão (o máximo fica null: tem de ser dito).
+ * Nos recursos, cada valor null fica com o atual do Deployment (ou null, se não estiver definido).
  * As outras ações ficam como estão.
  *
- * @param   Object  action  ação a completar (ex: { action: 'hpa', component: 'fleet', minReplicas: null, maxReplicas: 4, cpuPercent: null })
- * @param   Object  hpa     HPA atual do componente ({ name, minReplicas, maxReplicas, cpuPercent }), ou null
+ * @param   Object  action   ação a completar (ex: { action: 'hpa', component: 'fleet', minReplicas: null, maxReplicas: 4, cpuPercent: null })
+ * @param   Object  cluster  o que se leu do cluster: { hpa, resources }
  * @return  Object: a ação completa
  */
-function completeAction(action, hpa) {
-   if (action?.action !== 'hpa')
-      return action;
+function completeAction(action, cluster) {
+   switch (action?.action) {
+      case 'hpa':
+         return {
+            ...action,
+            minReplicas: action.minReplicas ?? cluster.hpa?.minReplicas ?? defaultHpaMinReplicas,
+            maxReplicas: action.maxReplicas ?? cluster.hpa?.maxReplicas ?? null,
+            cpuPercent: action.cpuPercent ?? cluster.hpa?.cpuPercent ?? defaultCpuPercent
+         };
 
-   return {
-      ...action,
-      minReplicas: action.minReplicas ?? hpa?.minReplicas ?? defaultHpaMinReplicas,
-      maxReplicas: action.maxReplicas ?? hpa?.maxReplicas ?? null,
-      cpuPercent: action.cpuPercent ?? hpa?.cpuPercent ?? defaultCpuPercent
-   };
+      case 'resources':
+         return {
+            ...action,
+            cpuRequest: action.cpuRequest ?? cluster.resources?.cpuRequest ?? null,
+            cpuLimit: action.cpuLimit ?? cluster.resources?.cpuLimit ?? null,
+            memoryRequest: action.memoryRequest ?? cluster.resources?.memoryRequest ?? null,
+            memoryLimit: action.memoryLimit ?? cluster.resources?.memoryLimit ?? null
+         };
+
+      default:
+         return action;
+   }
 }
 
 
@@ -121,12 +155,14 @@ function completeAction(action, hpa) {
  * Obter o valor atual e o novo de uma ação, para o plano mostrar o antes e o depois.
  *
  * @param   Object  action           ação completa
- * @param   Object  hpa              HPA atual do componente, ou null
+ * @param   Object  cluster          o que se leu do cluster: { hpa, resources }
  * @param   Number  currentReplicas  réplicas atuais do Deployment
  * @return  Object: { currentValue, newValue } (no escalar, números; no HPA, objetos, e o atual é null sem HPA;
- *          ao desativar o HPA, o atual é o HPA e o novo é null)
+ *          ao desativar o HPA, o atual é o HPA e o novo é null; nos recursos, objetos com os quatro valores)
  */
-function getValues(action, hpa, currentReplicas) {
+function getValues(action, cluster, currentReplicas) {
+   const hpa = cluster.hpa;
+
    switch (action.action) {
       case 'hpa':
          return {
@@ -139,6 +175,23 @@ function getValues(action, hpa, currentReplicas) {
          return {
             currentValue: { minReplicas: hpa.minReplicas, maxReplicas: hpa.maxReplicas, cpuPercent: hpa.cpuPercent },
             newValue: null
+         };
+
+      // mudar recursos: o processador (milésimos de núcleo) e a memória (MiB), reservados e máximos
+      case 'resources':
+         return {
+            currentValue: {
+               cpuRequest: cluster.resources.cpuRequest,
+               cpuLimit: cluster.resources.cpuLimit,
+               memoryRequest: cluster.resources.memoryRequest,
+               memoryLimit: cluster.resources.memoryLimit
+            },
+            newValue: {
+               cpuRequest: action.cpuRequest,
+               cpuLimit: action.cpuLimit,
+               memoryRequest: action.memoryRequest,
+               memoryLimit: action.memoryLimit
+            }
          };
 
       default:

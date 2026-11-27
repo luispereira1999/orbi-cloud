@@ -65,7 +65,6 @@ describe('checkPlan: escalar', () => {
       const result = await checkPlan({ action: 'scale', component: 'fleet', replicas: 50 });
 
       expect(result.value).toEqual({ allowed: false, reason: 'O número de réplicas tem de estar entre 1 e 5.' });
-      expect(KubernetesService.getDeployment).not.toHaveBeenCalled();
       expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
    });
 
@@ -226,6 +225,87 @@ describe('checkPlan: desativar o HPA', () => {
 });
 
 
+describe('checkPlan: mudar recursos', () => {
+   // recursos atuais do Deployment de teste (os do beforeEach): 100m, 500m, 128 MiB e 256 MiB
+   const resources = (fields) => ({ action: 'resources', component: 'fleet', cpuRequest: null, cpuLimit: null, memoryRequest: null, memoryLimit: null, ...fields });
+
+   test('os valores não ditos ficam com os atuais, e o plano mostra o antes e o depois', async () => {
+      const result = await checkPlan(resources({ cpuLimit: 800 }));
+
+      expect(result.value.allowed).toBe(true);
+      expect(result.value.action).toEqual({ action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 800, memoryRequest: 128, memoryLimit: 256 });
+      expect(result.value.currentValue).toEqual({ cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 });
+      expect(result.value.newValue).toEqual({ cpuRequest: 100, cpuLimit: 800, memoryRequest: 128, memoryLimit: 256 });
+   });
+
+   test('o manifesto usa o nome do container do Deployment e é ensaiado com o server-side apply', async () => {
+      KubernetesService.getDeployment.mockResolvedValue({ value: { replicas: 1, containers: [{ name: 'orbi-fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 }] } });
+
+      const result = await checkPlan(resources({ memoryLimit: 512 }));
+
+      const container = result.value.manifest.spec.template.spec.containers[0];
+      expect(container.name).toBe('orbi-fleet');
+      expect(container.resources.limits).toEqual({ cpu: '500m', memory: '512Mi' });
+      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(result.value.manifest, true);
+   });
+
+   test('recusa uma ação que não muda nenhum valor (nada dito)', async () => {
+      const result = await checkPlan(resources({}));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'A ação não muda nenhum valor de processador ou de memória.' });
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+
+   test('recusa se o reservado completado ficar acima do máximo dito', async () => {
+      const result = await checkPlan(resources({ cpuLimit: 50 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O processador reservado não pode ser maior do que o máximo.' });
+   });
+
+   test('recusa com mais do que um container (não se sabe qual alterar)', async () => {
+      KubernetesService.getDeployment.mockResolvedValue({ value: { replicas: 1, containers: [{ name: 'fleet' }, { name: 'sidecar' }] } });
+
+      const result = await checkPlan(resources({ cpuLimit: 800 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O componente \'fleet\' tem mais do que um container: não se sabe qual alterar.' });
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+
+   test('mais do que um container não impede escalar', async () => {
+      KubernetesService.getDeployment.mockResolvedValue({ value: { replicas: 1, containers: [{ name: 'fleet' }, { name: 'sidecar' }] } });
+
+      expect((await checkPlan(action)).value.allowed).toBe(true);
+   });
+
+   test('um Deployment sem recursos definidos obriga a dizer os valores', async () => {
+      KubernetesService.getDeployment.mockResolvedValue({ value: { replicas: 1, containers: [{ name: 'fleet', cpuRequest: null, cpuLimit: null, memoryRequest: null, memoryLimit: null }] } });
+
+      const result = await checkPlan(resources({ cpuLimit: 500 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O processador tem de estar entre 10m e 1000m (milésimos de núcleo).' });
+   });
+
+   test('recusa se o Deployment não existir no cluster', async () => {
+      KubernetesService.getDeployment.mockResolvedValue({ value: null });
+
+      const result = await checkPlan(resources({ cpuLimit: 800 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O componente \'fleet\' não existe no cluster.' });
+   });
+});
+
+
+describe('checkPlan: componentes que não se podem alterar', () => {
+   test('sem Deployment (ex: um MySQL, que é um StatefulSet), recusa pelo componente e não por não existir', async () => {
+      KubernetesService.getDeployment.mockResolvedValue({ value: null });
+
+      const result = await checkPlan({ action: 'scale', component: 'mysql-fleet', replicas: 2 });
+
+      expect(result.value).toEqual({ allowed: false, reason: 'Só se podem alterar a API Gateway, a Autenticação e a Frota.' });
+   });
+});
+
+
 describe('checkPlan: ações inválidas', () => {
    test.each([null, undefined, 'scale'])('uma ação que não é um objeto é recusada (%p)', async (invalid) => {
       const result = await checkPlan(invalid);
@@ -262,6 +342,13 @@ describe('applyPlan', () => {
       expect(KubernetesService.deleteHpa).toHaveBeenNthCalledWith(1, 'fleet', true);
       expect(KubernetesService.deleteHpa).toHaveBeenNthCalledWith(2, 'fleet', false);
       expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+
+   test('aplica os recursos completos', async () => {
+      const result = await applyPlan({ action: 'resources', component: 'fleet', cpuRequest: null, cpuLimit: 800, memoryRequest: null, memoryLimit: null });
+
+      expect(result.value.allowed).toBe(true);
+      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false);
    });
 
    test('desativar o HPA: um erro do cluster ao apagar a sério passa (ex: o HPA já foi apagado)', async () => {
