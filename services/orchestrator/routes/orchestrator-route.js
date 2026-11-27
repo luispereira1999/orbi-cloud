@@ -1,7 +1,7 @@
 /**
  * Contém as assinaturas das rotas do Orquestrador (só para o administrador).
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -20,29 +20,72 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *     summary: Criar o plano de uma instrução
  *     description: >
  *       O modelo de linguagem traduz a instrução numa ação, que é validada pelas regras de segurança e pelo cluster (dry-run), sem alterar nada.
- *       Uma ação recusada também é um plano, com 'allowed' a false e o motivo em 'reason'. Por agora, só a ação de escalar.
+ *       Uma ação recusada também é um plano, com 'allowed' a false e o motivo em 'reason'.
+ *       Ações: escalar ('scale') e escalamento automático ('hpa'). No HPA, os valores que o administrador não disser
+ *       ficam com os do HPA atual (ou, sem HPA, mínimo 1 e processador a 70%), e o plano devolve a ação completa.
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
- *           example: { instruction: 'Escala a frota para 3 réplicas' }
+ *           examples:
+ *             escalar:
+ *               summary: Escalar
+ *               value: { instruction: 'Escala a frota para 3 réplicas' }
+ *             hpa:
+ *               summary: HPA
+ *               value: { instruction: 'Põe a frota a escalar sozinha até 4 réplicas' }
  *     responses:
  *       200:
  *         description: Plano criado (a ação pode ter sido permitida ou recusada).
  *         content:
  *           application/json:
- *             example:
- *               status: 200
- *               success: true
- *               message: 'Plano criado.'
- *               data:
- *                 - instruction: 'Escala a frota para 3 réplicas'
- *                   action: { action: 'scale', component: 'fleet', replicas: 3 }
- *                   allowed: true
- *                   manifest: { apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'fleet', namespace: 'orbi' }, spec: { replicas: 3 } }
- *                   currentValue: 1
- *                   newValue: 3
+ *             examples:
+ *               escalar:
+ *                 summary: Escalar
+ *                 value:
+ *                   status: 200
+ *                   success: true
+ *                   message: 'Plano criado.'
+ *                   data:
+ *                     - instruction: 'Escala a frota para 3 réplicas'
+ *                       action: { action: 'scale', component: 'fleet', replicas: 3 }
+ *                       allowed: true
+ *                       manifest: { apiVersion: 'apps/v1', kind: 'Deployment', metadata: { name: 'fleet', namespace: 'orbi' }, spec: { replicas: 3 } }
+ *                       currentValue: 1
+ *                       newValue: 3
+ *               hpa:
+ *                 summary: HPA (novo, com os valores de omissão)
+ *                 value:
+ *                   status: 200
+ *                   success: true
+ *                   message: 'Plano criado.'
+ *                   data:
+ *                     - instruction: 'Põe a frota a escalar sozinha até 4 réplicas'
+ *                       action: { action: 'hpa', component: 'fleet', minReplicas: 1, maxReplicas: 4, cpuPercent: 70 }
+ *                       allowed: true
+ *                       manifest:
+ *                         apiVersion: 'autoscaling/v2'
+ *                         kind: 'HorizontalPodAutoscaler'
+ *                         metadata: { name: 'fleet', namespace: 'orbi' }
+ *                         spec:
+ *                           scaleTargetRef: { apiVersion: 'apps/v1', kind: 'Deployment', name: 'fleet' }
+ *                           minReplicas: 1
+ *                           maxReplicas: 4
+ *                           metrics: [{ type: 'Resource', resource: { name: 'cpu', target: { type: 'Utilization', averageUtilization: 70 } } }]
+ *                       currentValue: null
+ *                       newValue: { minReplicas: 1, maxReplicas: 4, cpuPercent: 70 }
+ *               recusada:
+ *                 summary: Recusada (componente com HPA)
+ *                 value:
+ *                   status: 200
+ *                   success: true
+ *                   message: 'Plano criado.'
+ *                   data:
+ *                     - instruction: 'Escala o gateway para 3 réplicas'
+ *                       action: { action: 'scale', component: 'gateway', replicas: 3 }
+ *                       allowed: false
+ *                       reason: 'A API Gateway tem escalamento automático (HPA). Altere o HPA em vez das réplicas.'
  *       400:
  *         description: A instrução não foi preenchida ou é demasiado longa.
  *         content:
@@ -83,13 +126,20 @@ router.post('/plan', [checkToken, checkRole('admin')], orchestratorController.cr
  *     summary: Aplicar a ação de um plano
  *     description: >
  *       Recebe a ação do plano, volta a validá-la (o cluster pode ter mudado) e, se for permitida, aplica-a no cluster.
- *       Só se usa a ação: o manifesto é construído outra vez, a partir dela. Cada alteração aplicada fica nos registos do serviço, com o administrador que a pediu.
+ *       Só se usa a ação: o manifesto é construído outra vez, a partir dela. No HPA, envia-se a ação completa que veio no plano.
+ *       Cada alteração aplicada fica nos registos do serviço, com o administrador que a pediu.
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
- *           example: { action: { action: 'scale', component: 'fleet', replicas: 3 } }
+ *           examples:
+ *             escalar:
+ *               summary: Escalar
+ *               value: { action: { action: 'scale', component: 'fleet', replicas: 3 } }
+ *             hpa:
+ *               summary: HPA
+ *               value: { action: { action: 'hpa', component: 'fleet', minReplicas: 1, maxReplicas: 4, cpuPercent: 70 } }
  *     responses:
  *       200:
  *         description: A alteração foi aplicada.
@@ -110,7 +160,7 @@ router.post('/plan', [checkToken, checkRole('admin')], orchestratorController.cr
  *         content:
  *           application/json:
  *             schema: { $ref: '#/components/schemas/FailureResponse' }
- *             example: { status: 400, success: false, message: 'O número de réplicas tem de estar entre 1 e 5.' }
+ *             example: { status: 400, success: false, message: 'Diga o número máximo de réplicas.' }
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  *       403:
