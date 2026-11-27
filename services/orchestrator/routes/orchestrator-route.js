@@ -21,7 +21,7 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *     description: >
  *       O modelo de linguagem traduz a instrução numa ação, que é validada pelas regras de segurança e pelo cluster (dry-run), sem alterar nada.
  *       Uma ação recusada também é um plano, com 'allowed' a false e o motivo em 'reason'.
- *       Ações: escalar ('scale') e escalamento automático ('hpa'). No HPA, os valores que o administrador não disser
+ *       Ações: escalar ('scale'), criar ou alterar o escalamento automático ('hpa') e desativá-lo ('hpaOff'). No HPA, os valores que o administrador não disser
  *       ficam com os do HPA atual (ou, sem HPA, mínimo 1 e processador a 70%), e o plano devolve a ação completa.
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -35,6 +35,9 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *             hpa:
  *               summary: HPA
  *               value: { instruction: 'Põe a frota a escalar sozinha até 4 réplicas' }
+ *             hpaOff:
+ *               summary: Desativar o HPA
+ *               value: { instruction: 'Desliga o escalamento automático da frota' }
  *     responses:
  *       200:
  *         description: Plano criado (a ação pode ter sido permitida ou recusada).
@@ -75,6 +78,19 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *                           metrics: [{ type: 'Resource', resource: { name: 'cpu', target: { type: 'Utilization', averageUtilization: 70 } } }]
  *                       currentValue: null
  *                       newValue: { minReplicas: 1, maxReplicas: 4, cpuPercent: 70 }
+ *               hpaOff:
+ *                 summary: Desativar o HPA
+ *                 value:
+ *                   status: 200
+ *                   success: true
+ *                   message: 'Plano criado.'
+ *                   data:
+ *                     - instruction: 'Desliga o escalamento automático da frota'
+ *                       action: { action: 'hpaOff', component: 'fleet' }
+ *                       allowed: true
+ *                       manifest: { apiVersion: 'autoscaling/v2', kind: 'HorizontalPodAutoscaler', metadata: { name: 'fleet', namespace: 'orbi' } }
+ *                       currentValue: { minReplicas: 1, maxReplicas: 4, cpuPercent: 70 }
+ *                       newValue: null
  *               recusada:
  *                 summary: Recusada (componente com HPA)
  *                 value:
@@ -127,6 +143,7 @@ router.post('/plan', [checkToken, checkRole('admin')], orchestratorController.cr
  *     description: >
  *       Recebe a ação do plano, volta a validá-la (o cluster pode ter mudado) e, se for permitida, aplica-a no cluster.
  *       Só se usa a ação: o manifesto é construído outra vez, a partir dela. No HPA, envia-se a ação completa que veio no plano.
+ *       Ao desativar o HPA ('hpaOff'), o HPA do componente é apagado (é a única ação que apaga alguma coisa).
  *       Cada alteração aplicada fica nos registos do serviço, com o administrador que a pediu.
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -140,6 +157,9 @@ router.post('/plan', [checkToken, checkRole('admin')], orchestratorController.cr
  *             hpa:
  *               summary: HPA
  *               value: { action: { action: 'hpa', component: 'fleet', minReplicas: 1, maxReplicas: 4, cpuPercent: 70 } }
+ *             hpaOff:
+ *               summary: Desativar o HPA
+ *               value: { action: { action: 'hpaOff', component: 'fleet' } }
  *     responses:
  *       200:
  *         description: A alteração foi aplicada.

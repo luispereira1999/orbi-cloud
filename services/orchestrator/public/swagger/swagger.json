@@ -159,7 +159,7 @@
                "Orquestrador"
             ],
             "summary": "Criar o plano de uma instrução",
-            "description": "O modelo de linguagem traduz a instrução numa ação, que é validada pelas regras de segurança e pelo cluster (dry-run), sem alterar nada. Uma ação recusada também é um plano, com 'allowed' a false e o motivo em 'reason'. Ações: escalar ('scale') e escalamento automático ('hpa'). No HPA, os valores que o administrador não disser ficam com os do HPA atual (ou, sem HPA, mínimo 1 e processador a 70%), e o plano devolve a ação completa.\n",
+            "description": "O modelo de linguagem traduz a instrução numa ação, que é validada pelas regras de segurança e pelo cluster (dry-run), sem alterar nada. Uma ação recusada também é um plano, com 'allowed' a false e o motivo em 'reason'. Ações: escalar ('scale'), criar ou alterar o escalamento automático ('hpa') e desativá-lo ('hpaOff'). No HPA, os valores que o administrador não disser ficam com os do HPA atual (ou, sem HPA, mínimo 1 e processador a 70%), e o plano devolve a ação completa.\n",
             "security": [
                {
                   "bearerAuth": []
@@ -180,6 +180,12 @@
                            "summary": "HPA",
                            "value": {
                               "instruction": "Põe a frota a escalar sozinha até 4 réplicas"
+                           }
+                        },
+                        "hpaOff": {
+                           "summary": "Desativar o HPA",
+                           "value": {
+                              "instruction": "Desliga o escalamento automático da frota"
                            }
                         }
                      }
@@ -276,6 +282,38 @@
                                           "maxReplicas": 4,
                                           "cpuPercent": 70
                                        }
+                                    }
+                                 ]
+                              }
+                           },
+                           "hpaOff": {
+                              "summary": "Desativar o HPA",
+                              "value": {
+                                 "status": 200,
+                                 "success": true,
+                                 "message": "Plano criado.",
+                                 "data": [
+                                    {
+                                       "instruction": "Desliga o escalamento automático da frota",
+                                       "action": {
+                                          "action": "hpaOff",
+                                          "component": "fleet"
+                                       },
+                                       "allowed": true,
+                                       "manifest": {
+                                          "apiVersion": "autoscaling/v2",
+                                          "kind": "HorizontalPodAutoscaler",
+                                          "metadata": {
+                                             "name": "fleet",
+                                             "namespace": "orbi"
+                                          }
+                                       },
+                                       "currentValue": {
+                                          "minReplicas": 1,
+                                          "maxReplicas": 4,
+                                          "cpuPercent": 70
+                                       },
+                                       "newValue": null
                                     }
                                  ]
                               }
@@ -379,7 +417,7 @@
                "Orquestrador"
             ],
             "summary": "Aplicar a ação de um plano",
-            "description": "Recebe a ação do plano, volta a validá-la (o cluster pode ter mudado) e, se for permitida, aplica-a no cluster. Só se usa a ação: o manifesto é construído outra vez, a partir dela. No HPA, envia-se a ação completa que veio no plano. Cada alteração aplicada fica nos registos do serviço, com o administrador que a pediu.\n",
+            "description": "Recebe a ação do plano, volta a validá-la (o cluster pode ter mudado) e, se for permitida, aplica-a no cluster. Só se usa a ação: o manifesto é construído outra vez, a partir dela. No HPA, envia-se a ação completa que veio no plano. Ao desativar o HPA ('hpaOff'), o HPA do componente é apagado (é a única ação que apaga alguma coisa). Cada alteração aplicada fica nos registos do serviço, com o administrador que a pediu.\n",
             "security": [
                {
                   "bearerAuth": []
@@ -409,6 +447,15 @@
                                  "minReplicas": 1,
                                  "maxReplicas": 4,
                                  "cpuPercent": 70
+                              }
+                           }
+                        },
+                        "hpaOff": {
+                           "summary": "Desativar o HPA",
+                           "value": {
+                              "action": {
+                                 "action": "hpaOff",
+                                 "component": "fleet"
                               }
                            }
                         }

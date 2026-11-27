@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Orbi - Orquestrador",
-    "description": "Pedidos e testes do Orquestrador: ações escalar e HPA. Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e repõe as de antes, e depois cria e altera o HPA da Frota. O HPA fica no cluster: até existir a ação de desativar o HPA, apaga-se à mão antes de correr outra vez ('kubectl delete hpa fleet -n orbi'). Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
+    "description": "Pedidos e testes do Orquestrador: ações escalar e HPA (criar, alterar e desativar). Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e repõe as de antes, e depois cria, altera e desativa o HPA da Frota, deixando o cluster como estava. Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1245,6 +1245,212 @@
       ]
     },
     {
+      "name": "Desativar o HPA (usam o modelo de linguagem)",
+      "item": [
+        {
+          "name": "Plano recusado: desligar a frota (não é desativar o HPA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('O modelo não confunde com desativar o HPA', () => pm.expect(plan.action.action).to.eql('unsupported'));",
+                  "pm.test('Plano recusado', () => pm.expect(plan.allowed).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Desliga a frota\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Plano: desativar o HPA da frota",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Ação: desativar o HPA da Frota', () => pm.expect(plan.action).to.eql({ action: 'hpaOff', component: 'fleet' }));",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed).to.eql(true));",
+                  "pm.test('Manifesto: só a identificação do HPA fleet', () => pm.expect(plan.manifest).to.eql({ apiVersion: 'autoscaling/v2', kind: 'HorizontalPodAutoscaler', metadata: { name: 'fleet', namespace: 'orbi' } }));",
+                  "pm.test('Valor atual (o HPA) e novo (sem HPA)', () => {",
+                  "   pm.expect(plan.currentValue).to.eql({ minReplicas: 1, maxReplicas: 4, cpuPercent: 50 });",
+                  "   pm.expect(plan.newValue).to.eql(null);",
+                  "});",
+                  "pm.collectionVariables.set('hpaOffAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Desliga o escalamento automático da frota\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Aplicar: desativar o HPA da frota",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));",
+                  "pm.test('Sem HPA depois', () => pm.expect(pm.response.json().data[0].newValue).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{hpaOffAction}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Aplicar outra vez: recusado (a frota já não tem HPA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: A Frota não tem escalamento automático (HPA).', () => pm.expect(pm.response.json().message).to.include('A Frota não tem escalamento automático (HPA).'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{hpaOffAction}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Aplicar: desativar o HPA do orquestrador (recusado)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: Só se podem alterar a API Gateway, a Autenticação e a Frota.', () => pm.expect(pm.response.json().message).to.include('Só se podem alterar a API Gateway, a Autenticação e a Frota.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"action\": \"hpaOff\",\n    \"component\": \"orchestrator\"\n  }\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        }
+      ]
+    },
+    {
       "name": "Limpeza",
       "item": [
         {
@@ -1359,6 +1565,10 @@
     },
     {
       "key": "hpaAction",
+      "value": ""
+    },
+    {
+      "key": "hpaOffAction",
       "value": ""
     }
   ]
