@@ -7,7 +7,7 @@
  * Os manifestos só têm os campos que o Orquestrador gere (ex: no escalar, só as réplicas).
  * São aplicados com o 'server-side apply' do Kubernetes, que junta estes campos ao objeto que já existe.
  * O do HPA tem sempre todos os campos, porque a lista 'metrics' é substituída por inteiro.
- * O de desativar o HPA só identifica o HPA a apagar (sem 'spec'): não é aplicado, é usado para o apagar.
+ * O de desativar o HPA só identifica o HPA a apagar (sem 'spec'): não é aplicado, mostra no plano o HPA que vai ser apagado.
  *
  * Só se constrói o manifesto de uma ação que já passou nas regras de segurança ('guardrails-util').
  *

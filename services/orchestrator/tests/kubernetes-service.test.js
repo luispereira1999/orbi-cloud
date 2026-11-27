@@ -13,6 +13,7 @@ const mockApi = {
    readNamespacedDeployment: jest.fn(),
    listNamespacedHorizontalPodAutoscaler: jest.fn(),
    patch: jest.fn(),
+   deleteNamespacedHorizontalPodAutoscaler: jest.fn(),
    loadFromCluster: jest.fn(),
    loadFromDefault: jest.fn()
 };
@@ -214,5 +215,37 @@ describe('applyManifest', () => {
       mockApi.patch.mockRejectedValue(apiError(422));
 
       await expect(loadService().applyManifest(manifest, true)).rejects.toMatchObject({ code: 422 });
+   });
+});
+
+
+describe('deleteHpa', () => {
+   test('no dry-run pede ao cluster para apagar o HPA do namespace da Orbi, com dryRun All', async () => {
+      mockApi.deleteNamespacedHorizontalPodAutoscaler.mockResolvedValue({ status: 'Success' });
+
+      const result = await loadService().deleteHpa('orbi-gateway', true);
+
+      expect(mockApi.deleteNamespacedHorizontalPodAutoscaler).toHaveBeenCalledWith({ name: 'orbi-gateway', namespace: 'orbi', dryRun: 'All' });
+      expect(result.value).toEqual({ status: 'Success' });
+   });
+
+   test('ao apagar a sério não envia o dryRun', async () => {
+      mockApi.deleteNamespacedHorizontalPodAutoscaler.mockResolvedValue({});
+
+      await loadService().deleteHpa('fleet', false);
+
+      expect(mockApi.deleteNamespacedHorizontalPodAutoscaler).toHaveBeenCalledWith({ name: 'fleet', namespace: 'orbi', dryRun: undefined });
+   });
+
+   test.each([403, 404])('um erro do cluster passa com o código (%i)', async (code) => {
+      mockApi.deleteNamespacedHorizontalPodAutoscaler.mockRejectedValue(apiError(code));
+
+      await expect(loadService().deleteHpa('fleet', false)).rejects.toMatchObject({ code: code });
+   });
+
+   test('sem ligação ao cluster lança um ClusterUnavailableError', async () => {
+      mockApi.deleteNamespacedHorizontalPodAutoscaler.mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
+
+      await expect(loadService().deleteHpa('fleet', true)).rejects.toMatchObject({ name: 'ClusterUnavailableError' });
    });
 });

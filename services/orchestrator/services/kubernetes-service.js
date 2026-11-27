@@ -7,6 +7,7 @@
  *
  * As alterações são enviadas com o 'server-side apply': o Kubernetes junta os campos do manifesto ao objeto que já existe.
  * O Orquestrador fica como dono desses campos (opção 'force'), mesmo que tenham sido postos pelo Helm.
+ * A única coisa que o Orquestrador apaga é um HPA, para desativar o escalamento automático ('deleteHpa', que só sabe apagar HPA).
  *
  * Todas as funções devolvem um objeto { value }.
  * Erros: um erro do cluster tem o código HTTP em 'code' (ex: 403 sem permissão, 422 manifesto inválido);
@@ -93,12 +94,32 @@ module.exports = {
    applyManifest: async (manifest, dryRun) => {
       const result = await callCluster(() => objectApi.patch(
          manifest,
-         undefined, // pretty
+         undefined, // pretty: resposta formatada para pessoas (não é preciso)
          dryRun ? 'All' : undefined,
          fieldManager,
          true, // force: o Orquestrador fica como dono dos campos que altera
          k8s.PatchStrategy.ServerSideApply
       ));
+
+      return { 'value': result };
+   },
+
+
+   /**
+    * Apagar um HPA do namespace da Orbi (só o usa a ação de desativar o HPA).
+    * Só sabe apagar HPA: mesmo com um erro noutra parte do código, nunca apaga outro tipo de objeto.
+    * Com 'dryRun', o Kubernetes valida tudo (permissões e se o HPA existe) sem apagar nada.
+    *
+    * @param   String   name    nome do HPA (o que aponta para o Deployment do componente, ex: 'orbi-gateway')
+    * @param   Boolean  dryRun  true para só validar, false para apagar
+    * @return  Object: { value: a resposta do cluster }
+    */
+   deleteHpa: async (name, dryRun) => {
+      const result = await callCluster(() => autoscalingApi.deleteNamespacedHorizontalPodAutoscaler({
+         name: name,
+         namespace: namespace,
+         dryRun: dryRun ? 'All' : undefined
+      }));
 
       return { 'value': result };
    }
