@@ -78,6 +78,44 @@ describe('buildManifest: desativar o HPA', () => {
 });
 
 
+describe('buildManifest: mudar recursos', () => {
+   const action = { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 };
+   const cluster = { hpa: null, resources: { container: 'fleet', cpuRequest: 50, cpuLimit: 200, memoryRequest: 64, memoryLimit: 128 } };
+
+   test('constrói os recursos do container do Deployment, no formato do Kubernetes', () => {
+      expect(buildManifest(action, cluster)).toEqual({
+         apiVersion: 'apps/v1',
+         kind: 'Deployment',
+         metadata: { name: 'fleet', namespace: 'orbi' },
+         spec: {
+            template: {
+               spec: {
+                  containers: [{
+                     name: 'fleet',
+                     resources: {
+                        requests: { cpu: '100m', memory: '128Mi' },
+                        limits: { cpu: '500m', memory: '256Mi' }
+                     }
+                  }]
+               }
+            }
+         }
+      });
+   });
+
+   test('o container tem o nome do que já existe no Deployment (ex: o do Helm Chart)', () => {
+      const manifest = buildManifest({ ...action, component: 'gateway' }, { hpa: null, resources: { ...cluster.resources, container: 'orbi-gateway' } });
+
+      expect(manifest.metadata.name).toBe('gateway');
+      expect(manifest.spec.template.spec.containers[0].name).toBe('orbi-gateway');
+   });
+
+   test('só tem os recursos (não mexe na imagem, nas portas nem nas variáveis)', () => {
+      expect(Object.keys(buildManifest(action, cluster).spec.template.spec.containers[0])).toEqual(['name', 'resources']);
+   });
+});
+
+
 describe('buildManifest: ações desconhecidas', () => {
    test('lança um erro (as regras de segurança já as deviam ter recusado)', () => {
       expect(() => buildManifest({ action: 'delete', component: 'fleet' }, noHpa)).toThrow('Não há manifesto para a ação \'delete\'.');

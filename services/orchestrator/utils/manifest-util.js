@@ -8,11 +8,15 @@
  * São aplicados com o 'server-side apply' do Kubernetes, que junta estes campos ao objeto que já existe.
  * O do HPA tem sempre todos os campos, porque a lista 'metrics' é substituída por inteiro.
  * O de desativar o HPA só identifica o HPA a apagar (sem 'spec'): não é aplicado, mostra no plano o HPA que vai ser apagado.
+ * O de mudar recursos só tem os recursos do único container do Deployment, identificado pelo nome (lido do cluster).
  *
  * Só se constrói o manifesto de uma ação que já passou nas regras de segurança ('guardrails-util').
  *
  * @updatedAt  27-11-2026
  */
+
+
+const { formatCpu, formatMemory } = require('./quantity-util');
 
 
 // namespace da Orbi: o Orquestrador só altera objetos neste namespace
@@ -31,7 +35,8 @@ module.exports = {
     * Construir o manifesto Kubernetes de uma ação.
     *
     * @param   Object  action   ação já validada (ex: { action: 'scale', component: 'fleet', replicas: 4 })
-    * @param   Object  cluster  o que o 'plan-service' leu do cluster: { hpa } (o HPA do componente, ou null)
+    * @param   Object  cluster  o que o 'plan-service' leu do cluster: { hpa, resources }
+    *                            (o HPA do componente, ou null, e os recursos atuais com o nome do container)
     * @return  Object: manifesto do objeto a criar ou alterar, só com os campos que o Orquestrador gere
     */
    buildManifest: (action, cluster) => {
@@ -91,6 +96,38 @@ module.exports = {
                metadata: {
                   name: cluster.hpa.name,
                   namespace: namespace
+               }
+            };
+
+         // mudar recursos: o reservado (requests) e o máximo (limits) do único container do Deployment
+         // (a lista 'containers' junta-se pelo nome, por isso o container tem o nome do que já existe;
+         // mudar o molde dos pods faz o Kubernetes trocar os pods, um de cada vez)
+         case 'resources':
+            return {
+               apiVersion: 'apps/v1',
+               kind: 'Deployment',
+               metadata: {
+                  name: action.component,
+                  namespace: namespace
+               },
+               spec: {
+                  template: {
+                     spec: {
+                        containers: [{
+                           name: cluster.resources.container,
+                           resources: {
+                              requests: {
+                                 cpu: formatCpu(action.cpuRequest),
+                                 memory: formatMemory(action.memoryRequest)
+                              },
+                              limits: {
+                                 cpu: formatCpu(action.cpuLimit),
+                                 memory: formatMemory(action.memoryLimit)
+                              }
+                           }
+                        }]
+                     }
+                  }
                }
             };
 
