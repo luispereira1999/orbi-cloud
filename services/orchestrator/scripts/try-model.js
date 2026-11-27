@@ -51,6 +51,7 @@ const cases = [
    { text: 'Quero que o gateway escale sozinho entre 2 e 5 instâncias', action: { action: 'hpa', component: 'gateway', minReplicas: 2, maxReplicas: 5, cpuPercent: null } },
    { text: 'Põe o HPA da autenticação com máximo 3 e processador a 60%', action: { action: 'hpa', component: 'auth', minReplicas: null, maxReplicas: 3, cpuPercent: 60 } },
    { text: 'As bicicletas devem ganhar réplicas quando o CPU passar de 75%, no máximo 4', action: { action: 'hpa', component: 'fleet', minReplicas: null, maxReplicas: 4, cpuPercent: 75 } },
+   { text: 'Põe a frota a escalar sozinha até 4 réplicas', action: { action: 'hpa', component: 'fleet', minReplicas: null, maxReplicas: 4, cpuPercent: null } },
    { text: 'Mete o autoscaling do gateway a 50%', action: { action: 'hpa', component: 'gateway', minReplicas: null, maxReplicas: null, cpuPercent: 50 } },
    { text: 'Põe a frota a escalar sozinha até 20 réplicas', refused: true },
    { text: 'Ativa o HPA do orquestrador até 3 réplicas', refused: true },

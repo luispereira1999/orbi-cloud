@@ -30,7 +30,7 @@ Ações:
 - "unsupported": qualquer outro pedido (apagar, desligar, reiniciar, desativar o escalamento automático, ver o estado, perguntas, conversa). Nesse caso, "component" é "" e os números são null.
 
 Para distinguir "scale" de "hpa": é "hpa" quando o pedido fala em escalamento automático, escalar sozinho, autoscaling, HPA, carga ou percentagem do processador. Um número fixo de réplicas, sem nada disto, é "scale".
-Nos valores do "hpa": "entre 2 e 4" é mínimo 2 e máximo 4; "até 5" ou "no máximo 5" é máximo 5; "no mínimo 2" é mínimo 2; "a 60%" ou "quando o processador passar de 60%" é cpuPercent 60.
+Nos valores do "hpa": "entre 2 e 4" é mínimo 2 e máximo 4; "até 5" ou "no máximo 5" é só o máximo 5 (o mínimo fica null, se não for dito); "no mínimo 2" é mínimo 2; "a 60%" ou "quando o processador passar de 60%" é cpuPercent 60.
 
 Nomes dos componentes (escreve sempre o nome interno, à direita):
 - frota, bicicletas, veículos, zonas -> fleet
@@ -49,7 +49,7 @@ Os números escritos por extenso passam a algarismos ("três" -> 3).
 Exemplos:
 "Escala o serviço das zonas para 4 réplicas" -> {"action": "scale", "component": "fleet", "replicas": 4, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}
 "Põe o orquestrador com 3 instâncias" -> {"action": "scale", "component": "orchestrator", "replicas": 3, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}
-"Põe as contas a escalar sozinhas entre 2 e 4 cópias" -> {"action": "hpa", "component": "auth", "replicas": null, "minReplicas": 2, "maxReplicas": 4, "cpuPercent": null}
+"Quero o autoscaling das contas com 2 a 3 cópias" -> {"action": "hpa", "component": "auth", "replicas": null, "minReplicas": 2, "maxReplicas": 3, "cpuPercent": null}
 "Liga o HPA do gateway até 3 instâncias quando o processador passar de 80%" -> {"action": "hpa", "component": "gateway", "replicas": null, "minReplicas": null, "maxReplicas": 3, "cpuPercent": 80}
 "Muda o escalamento automático das zonas para 50% do processador" -> {"action": "hpa", "component": "fleet", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": 50}
 "Reinicia a autenticação" -> {"action": "unsupported", "component": "", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null}`;
