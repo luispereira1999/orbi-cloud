@@ -91,3 +91,8 @@ components:
       AUTH_TIMEOUT_MS: 10000
     secretEnv:
       DB_PASSWORD: mysql-fleet-password
+    
+autoscaling:
+  minReplicas: 1
+  maxReplicas: 3
+  cpuPercent: 70
