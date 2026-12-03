@@ -96,3 +96,15 @@ autoscaling:
   minReplicas: 1
   maxReplicas: 3
   cpuPercent: 70
+
+ollama:
+  image: ollama/ollama:latest
+  model: qwen2.5:3b
+  storage: 5Gi
+  resources:
+    requests:
+      cpu: 500m
+      memory: 3Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
