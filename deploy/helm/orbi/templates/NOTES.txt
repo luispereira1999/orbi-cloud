@@ -1,0 +1,8 @@
+O Orbi foi instalado no namespace {{ .Release.Namespace }}.
+
+Palavra-passe do administrador (admin@orbi.test):
+  Git Bash:   kubectl get secret orbi-secrets -n {{ .Release.Namespace }} -o jsonpath="{.data.admin-password}" | base64 -d
+  PowerShell: [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((kubectl get secret orbi-secrets -n {{ .Release.Namespace }} -o jsonpath="{.data.admin-password}")))
+
+Para abrir o gateway:
+  minikube service gateway -n {{ .Release.Namespace }} --url

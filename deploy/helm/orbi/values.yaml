@@ -1,0 +1,98 @@
+# Valores do Chart do Orbi (preparados para o Minikube).
+
+# bases de dados MySQL: uma para cada microsserviço
+mysql:
+  # imagem oficial do MySQL
+  image: mysql:8.4
+
+  # tamanho do disco de cada base de dados
+  storage: 1Gi
+
+  # processador e memória de cada base de dados
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    # o máximo que pode gastar
+    limits:
+      cpu: 500m
+      memory: 1Gi
+  databases:
+    - auth
+    - fleet
+
+imageRegistry: ghcr.io/luispereira1999
+imageTag: latest
+imagePullPolicy: IfNotPresent
+
+healthProbes: false
+
+components:
+  gateway:
+    port: 3000
+    replicas: 1
+    serviceType: NodePort
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 384Mi
+    env:
+      AUTH_SERVICE_URL: http://auth:3001
+      FLEET_SERVICE_URL: http://fleet:3002
+      PROXY_TIMEOUT_MS: 10000
+      JWKS_URL: http://auth:3001/internal/jwks.json
+      JWT_ISSUER: orbi-auth
+
+  auth:
+    port: 3001
+    replicas: 1
+    mountKey: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 384Mi
+    env:
+      DB_HOST: mysql-auth
+      DB_PORT: 3306
+      DB_USER: auth
+      DB_NAME: auth
+      JWT_PRIVATE_KEY_PATH: keys/private.pem
+      JWT_ISSUER: orbi-auth
+      JWT_EXPIRES_IN: 7d
+      ADMIN_NAME: Administrador Orbi
+      ADMIN_EMAIL: admin@orbi.test
+    secretEnv:
+      DB_PASSWORD: mysql-auth-password
+      ADMIN_PASSWORD: admin-password
+
+  fleet:
+    port: 3002
+    replicas: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 384Mi
+    env:
+      DB_HOST: mysql-fleet
+      DB_PORT: 3306
+      DB_USER: fleet
+      DB_NAME: fleet
+      JWKS_URL: http://auth:3001/internal/jwks.json
+      JWT_ISSUER: orbi-auth
+      AUTH_TIMEOUT_MS: 10000
+    secretEnv:
+      DB_PASSWORD: mysql-fleet-password
+    
+autoscaling:
+  minReplicas: 1
+  maxReplicas: 3
+  cpuPercent: 70

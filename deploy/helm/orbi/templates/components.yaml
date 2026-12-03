@@ -1,0 +1,89 @@
+{{- range $name, $c := .Values.components }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+data:
+  PORT: {{ $c.port | quote }}
+  {{- range $key, $value := $c.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  type: {{ $c.serviceType | default "ClusterIP" }}
+  selector:
+    app: {{ $name }}
+  ports:
+    - port: {{ $c.port }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  replicas: {{ $c.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+    spec:
+      containers:
+        - name: {{ $name }}
+          image: {{ $.Values.imageRegistry }}/orbi-{{ $name }}:{{ $.Values.imageTag }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          ports:
+            - containerPort: {{ $c.port }}
+          envFrom:
+            - configMapRef:
+                name: {{ $name }}
+          {{- if $c.secretEnv }}
+          env:
+            {{- range $envName, $secretKey := $c.secretEnv }}
+            - name: {{ $envName }}
+              valueFrom:
+                secretKeyRef:
+                  name: orbi-secrets
+                  key: {{ $secretKey }}
+            {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+          {{- if $.Values.healthProbes }}
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: {{ $c.port }}
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: {{ $c.port }}
+            initialDelaySeconds: 20
+          {{- end }}
+          {{- if $c.mountKey }}
+          volumeMounts:
+            - name: jwt-key
+              mountPath: /app/keys
+              readOnly: true
+          {{- end }}
+      {{- if $c.mountKey }}
+      volumes:
+        - name: jwt-key
+          secret:
+            secretName: orbi-secrets
+            items:
+              - key: jwt-private-key
+                path: private.pem
+      {{- end }}
+{{- end }}
