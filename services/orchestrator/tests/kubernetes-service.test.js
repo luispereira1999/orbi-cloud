@@ -4,13 +4,14 @@
  * O cliente é substituído por um falso: não há cluster.
  * O namespace vem do 'tests/setup.js' (KUBERNETES_NAMESPACE=orbi).
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
 // funções falsas do cliente, partilhadas pelos testes
 const mockApi = {
    readNamespacedDeployment: jest.fn(),
+   readNamespacedLimitRange: jest.fn(),
    listNamespacedHorizontalPodAutoscaler: jest.fn(),
    patch: jest.fn(),
    deleteNamespacedHorizontalPodAutoscaler: jest.fn(),
@@ -26,6 +27,7 @@ jest.mock('@kubernetes/client-node', () => ({
    },
    AppsV1Api: class {},
    AutoscalingV2Api: class {},
+   CoreV1Api: class {},
    KubernetesObjectApi: { makeApiClient: () => mockApi },
    PatchStrategy: { ServerSideApply: 'application/apply-patch+yaml' }
 }));
@@ -152,6 +154,53 @@ describe('getDeployment', () => {
       mockApi.readNamespacedDeployment.mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
 
       await expect(loadService().getDeployment('fleet')).rejects.toMatchObject({ name: 'ClusterUnavailableError' });
+   });
+});
+
+
+describe('getLimitRange', () => {
+   // LimitRange como o cluster o devolve (o Kubernetes acrescenta o 'default' e o 'defaultRequest' iguais ao máximo)
+   const limitRange = (max) => ({ spec: { limits: [{ type: 'Container', max: max, default: max, defaultRequest: max }] } });
+
+   test('lê o LimitRange do Orquestrador no namespace da Orbi e devolve os máximos, em milésimos de núcleo e MiB', async () => {
+      mockApi.readNamespacedLimitRange.mockResolvedValue(limitRange({ cpu: '2', memory: '4Gi' }));
+
+      const result = await loadService().getLimitRange();
+
+      expect(mockApi.readNamespacedLimitRange).toHaveBeenCalledWith({ name: 'orbi-limits', namespace: 'orbi' });
+      expect(result.value).toEqual({ cpuLimit: 2000, memoryLimit: 4096 });
+   });
+
+   test('só lê os máximos de cada container (ignora os de outros tipos, ex: Pod)', async () => {
+      mockApi.readNamespacedLimitRange.mockResolvedValue({
+         spec: { limits: [{ type: 'Pod', max: { cpu: '8', memory: '16Gi' } }, { type: 'Container', max: { cpu: '3000m', memory: '6Gi' } }] }
+      });
+
+      expect((await loadService().getLimitRange()).value).toEqual({ cpuLimit: 3000, memoryLimit: 6144 });
+   });
+
+   test('um máximo que não está definido vem a null', async () => {
+      mockApi.readNamespacedLimitRange.mockResolvedValue(limitRange({ cpu: '2' }));
+
+      expect((await loadService().getLimitRange()).value).toEqual({ cpuLimit: 2000, memoryLimit: null });
+   });
+
+   test('um LimitRange que não existe devolve null', async () => {
+      mockApi.readNamespacedLimitRange.mockRejectedValue(apiError(404));
+
+      expect((await loadService().getLimitRange()).value).toBeNull();
+   });
+
+   test('outro erro do cluster (ex: sem permissão) passa com o código', async () => {
+      mockApi.readNamespacedLimitRange.mockRejectedValue(apiError(403));
+
+      await expect(loadService().getLimitRange()).rejects.toMatchObject({ code: 403 });
+   });
+
+   test('sem ligação ao cluster lança um ClusterUnavailableError', async () => {
+      mockApi.readNamespacedLimitRange.mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
+
+      await expect(loadService().getLimitRange()).rejects.toMatchObject({ name: 'ClusterUnavailableError' });
    });
 });
 

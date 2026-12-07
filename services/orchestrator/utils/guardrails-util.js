@@ -9,10 +9,12 @@
  *   - HPA: { action: 'hpa', component: 'gateway', minReplicas: 1, maxReplicas: 3, cpuPercent: 70 };
  *   - Desativar o HPA: { action: 'hpaOff', component: 'gateway' };
  *   - mudar recursos: { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 }
- *     (processador em milésimos de núcleo e memória em MiB).
+ *     (processador em milésimos de núcleo e memória em MiB);
+ *   - LimitRange: { action: 'limitRange', cpuLimit: 2000, memoryLimit: 4096 }
+ *     (máximos de processador e de memória de cada container do namespace; não tem componente).
  * O namespace não faz parte da ação: o Orquestrador usa sempre o seu, da configuração.
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
@@ -24,7 +26,8 @@ const actions = {
    scale: ['action', 'component', 'replicas'],
    hpa: ['action', 'component', 'minReplicas', 'maxReplicas', 'cpuPercent'],
    hpaOff: ['action', 'component'],
-   resources: ['action', 'component', 'cpuRequest', 'cpuLimit', 'memoryRequest', 'memoryLimit']
+   resources: ['action', 'component', 'cpuRequest', 'cpuLimit', 'memoryRequest', 'memoryLimit'],
+   limitRange: ['action', 'cpuLimit', 'memoryLimit']
 };
 
 // componentes que o Orquestrador pode alterar, pelo nome do Deployment
@@ -73,6 +76,19 @@ if (maxCpu === null || maxCpu < minCpu)
 if (maxMemory === null || maxMemory < minMemory)
    throw new Error('Falta no \'.env\' o máximo de memória de um componente, no formato do Kubernetes (MAX_MEMORY, ex: 1Gi).');
 
+// mínimos dos máximos do LimitRange (configuráveis no Helm Chart: o maior limite que o Chart dá a um container, o do Ollama),
+// para o LimitRange nunca impedir um container do Chart de voltar a arrancar
+const limitRangeMinCpu = parseCpu(process.env.LIMIT_RANGE_MIN_CPU);   // milésimos de núcleo
+const limitRangeMinMemoryBytes = parseMemory(process.env.LIMIT_RANGE_MIN_MEMORY);
+const limitRangeMinMemory = limitRangeMinMemoryBytes === null ? null : Math.floor(limitRangeMinMemoryBytes / 1024 ** 2);   // MiB
+
+// nunca abaixo dos máximos de um componente: senão, uma alteração de recursos aceite pelo Orquestrador era recusada pelo LimitRange
+if (limitRangeMinCpu === null || limitRangeMinCpu < maxCpu)
+   throw new Error('Falta no \'.env\' o mínimo de processador do LimitRange, no formato do Kubernetes e nunca abaixo do MAX_CPU (LIMIT_RANGE_MIN_CPU, ex: 2).');
+
+if (limitRangeMinMemory === null || limitRangeMinMemory < maxMemory)
+   throw new Error('Falta no \'.env\' o mínimo de memória do LimitRange, no formato do Kubernetes e nunca abaixo do MAX_MEMORY (LIMIT_RANGE_MIN_MEMORY, ex: 4Gi).');
+
 
 module.exports = {
    components,
@@ -80,6 +96,8 @@ module.exports = {
    minReplicas,
    defaultHpaMinReplicas,
    defaultCpuPercent,
+   limitRangeMinCpu,
+   limitRangeMinMemory,
 
 
    /**
@@ -87,7 +105,8 @@ module.exports = {
     *
     * @param   Object  action   ação a verificar, já completa (ex: { action: 'scale', component: 'fleet', replicas: 4 })
     * @param   Object  cluster  o que o 'plan-service' leu do cluster: { hpa, resources }
-    *                            (o HPA do componente, ou null, e os recursos atuais do Deployment)
+    *                            (o HPA do componente, ou null, e os recursos atuais do Deployment),
+    *                            ou, no LimitRange, { limitRange } (os máximos do LimitRange atual, ou null)
     * @return  Object: { allowed: true }, ou { allowed: false, reason }
     */
    checkAction: (action, cluster) => {
@@ -104,8 +123,8 @@ module.exports = {
       if (Object.keys(action).some(field => !expectedFields.includes(field)))
          return refuse('A ação tem campos inesperados.');
 
-      // só os três componentes da aplicação
-      if (!components.includes(action.component))
+      // só os três componentes da aplicação (o LimitRange vale para o namespace inteiro, por isso não tem componente)
+      if (action.action !== 'limitRange' && !components.includes(action.component))
          return refuse('Só se podem alterar a API Gateway, a Autenticação e a Frota.');
 
       // regras de cada ação
@@ -122,6 +141,9 @@ module.exports = {
 
          case 'resources':
             return checkResources(action, cluster);
+
+         case 'limitRange':
+            return checkLimitRange(action, cluster);
 
          // não deve acontecer: as ações sem regras próprias já foram recusadas acima
          default:
@@ -227,6 +249,31 @@ function checkResources(action, cluster) {
    const current = cluster.resources;
    if (['cpuRequest', 'cpuLimit', 'memoryRequest', 'memoryLimit'].every(field => action[field] === current?.[field]))
       return refuse('A ação não muda nenhum valor de processador ou de memória.');
+
+   return { allowed: true };
+}
+
+
+/**
+ * Verificar as regras da ação LimitRange (os máximos de processador e de memória de cada container do namespace).
+ * A ação já vem completa: o 'plan-service' preencheu os valores não ditos com os do LimitRange atual ou com os mínimos.
+ *
+ * @param   Object  action   ação LimitRange (ex: { action: 'limitRange', cpuLimit: 2000, memoryLimit: 4096 })
+ * @param   Object  cluster  { limitRange }: os máximos do LimitRange atual, ou null
+ * @return  Object: { allowed: true }, ou { allowed: false, reason }
+ */
+function checkLimitRange(action, cluster) {
+   // nunca abaixo do maior limite do Helm Chart (senão, o Ollama ou o MySQL não voltavam a arrancar)
+   if (!Number.isInteger(action.cpuLimit) || action.cpuLimit < limitRangeMinCpu)
+      return refuse(`O processador máximo de cada container não pode ficar abaixo de ${limitRangeMinCpu}m (milésimos de núcleo).`);
+
+   if (!Number.isInteger(action.memoryLimit) || action.memoryLimit < limitRangeMinMemory)
+      return refuse(`A memória máxima de cada container não pode ficar abaixo de ${limitRangeMinMemory} MiB.`);
+
+   // os mesmos valores do LimitRange atual não mudam nada
+   const current = cluster.limitRange;
+   if (current && action.cpuLimit === current.cpuLimit && action.memoryLimit === current.memoryLimit)
+      return refuse('O LimitRange já tem estes valores.');
 
    return { allowed: true };
 }

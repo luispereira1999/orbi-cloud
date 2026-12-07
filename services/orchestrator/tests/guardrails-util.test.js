@@ -1,9 +1,10 @@
 /**
  * Testes unitários das regras de segurança (guardrails) das ações.
  *
- * O máximo de réplicas vem do 'tests/setup.js' (MAX_REPLICAS=5).
+ * O máximo de réplicas vem do 'tests/setup.js' (MAX_REPLICAS=5), e os mínimos do LimitRange também
+ * (LIMIT_RANGE_MIN_CPU=2 e LIMIT_RANGE_MIN_MEMORY=4Gi).
  *
- * @updatedAt  26-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
@@ -224,6 +225,55 @@ describe('checkAction: mudar recursos', () => {
 });
 
 
+describe('checkAction: LimitRange', () => {
+   // sem LimitRange no cluster, e com um LimitRange com os mínimos
+   const noLimitRange = { limitRange: null };
+   const minLimitRange = { limitRange: { cpuLimit: 2000, memoryLimit: 4096 } };
+   const limitRange = (fields) => ({ action: 'limitRange', cpuLimit: 3000, memoryLimit: 6144, ...fields });
+
+   test('permite criar um LimitRange', () => {
+      expect(checkAction(limitRange({}), noLimitRange)).toEqual({ allowed: true });
+   });
+
+   test('permite os mínimos (2000m de processador e 4096 MiB de memória)', () => {
+      expect(checkAction(limitRange({ cpuLimit: 2000, memoryLimit: 4096 }), noLimitRange).allowed).toBe(true);
+   });
+
+   test('permite alterar um LimitRange que já existe', () => {
+      expect(checkAction(limitRange({}), minLimitRange).allowed).toBe(true);
+   });
+
+   test.each([1999, 0, 2500.5, '3000m', null])('recusa o processador abaixo do mínimo ou inválido (%p)', (value) => {
+      expect(checkAction(limitRange({ cpuLimit: value }), noLimitRange)).toEqual({
+         allowed: false,
+         reason: 'O processador máximo de cada container não pode ficar abaixo de 2000m (milésimos de núcleo).'
+      });
+   });
+
+   test.each([4095, 1024, 5000.5, '6Gi', null])('recusa a memória abaixo do mínimo ou inválida (%p)', (value) => {
+      expect(checkAction(limitRange({ memoryLimit: value }), noLimitRange)).toEqual({
+         allowed: false,
+         reason: 'A memória máxima de cada container não pode ficar abaixo de 4096 MiB.'
+      });
+   });
+
+   test('recusa os mesmos valores do LimitRange atual', () => {
+      expect(checkAction(limitRange({ cpuLimit: 2000, memoryLimit: 4096 }), minLimitRange)).toEqual({
+         allowed: false,
+         reason: 'O LimitRange já tem estes valores.'
+      });
+   });
+
+   test('recusa um componente (o LimitRange vale para o namespace inteiro)', () => {
+      expect(checkAction(limitRange({ component: 'fleet' }), noLimitRange).reason).toBe('A ação tem campos inesperados.');
+   });
+
+   test('recusa campos de outras ações (ex: o processador reservado)', () => {
+      expect(checkAction(limitRange({ cpuRequest: 100 }), noLimitRange).reason).toBe('A ação tem campos inesperados.');
+   });
+});
+
+
 describe('checkAction: ações não permitidas', () => {
    test('recusa um pedido que o modelo não reconheceu como uma ação', () => {
       expect(checkAction({ action: 'unsupported', component: '', replicas: 0 }, noHpa)).toEqual({
@@ -246,7 +296,13 @@ describe('checkAction: ações não permitidas', () => {
 
 
 describe('configuração', () => {
-   const original = { MAX_REPLICAS: process.env.MAX_REPLICAS, MAX_CPU: process.env.MAX_CPU, MAX_MEMORY: process.env.MAX_MEMORY };
+   const original = {
+      MAX_REPLICAS: process.env.MAX_REPLICAS,
+      MAX_CPU: process.env.MAX_CPU,
+      MAX_MEMORY: process.env.MAX_MEMORY,
+      LIMIT_RANGE_MIN_CPU: process.env.LIMIT_RANGE_MIN_CPU,
+      LIMIT_RANGE_MIN_MEMORY: process.env.LIMIT_RANGE_MIN_MEMORY
+   };
 
    afterEach(() => {
       Object.assign(process.env, original);
@@ -301,6 +357,37 @@ describe('configuração', () => {
 
          expect(check(action, cluster).reason).toBe('O processador tem de estar entre 10m e 500m (milésimos de núcleo).');
          expect(check({ ...action, cpuLimit: 500, memoryLimit: 600 }, cluster).reason).toBe('A memória tem de estar entre 64 MiB e 512 MiB.');
+      });
+   });
+
+   test.each([undefined, '', 'abc', '2 núcleos', '500m'])('não arranca sem um LIMIT_RANGE_MIN_CPU válido e não abaixo do MAX_CPU (%p)', (value) => {
+      if (value === undefined)
+         delete process.env.LIMIT_RANGE_MIN_CPU;
+      else
+         process.env.LIMIT_RANGE_MIN_CPU = value;
+
+      expect(() => jest.isolateModules(() => require('../utils/guardrails-util'))).toThrow('LIMIT_RANGE_MIN_CPU');
+   });
+
+   test.each([undefined, '', 'abc', '4GB', '512Mi'])('não arranca sem um LIMIT_RANGE_MIN_MEMORY válido e não abaixo do MAX_MEMORY (%p)', (value) => {
+      if (value === undefined)
+         delete process.env.LIMIT_RANGE_MIN_MEMORY;
+      else
+         process.env.LIMIT_RANGE_MIN_MEMORY = value;
+
+      expect(() => jest.isolateModules(() => require('../utils/guardrails-util'))).toThrow('LIMIT_RANGE_MIN_MEMORY');
+   });
+
+   test('os mínimos do LimitRange podem ser iguais aos máximos de um componente', () => {
+      process.env.LIMIT_RANGE_MIN_CPU = '1';
+      process.env.LIMIT_RANGE_MIN_MEMORY = '1Gi';
+
+      jest.isolateModules(() => {
+         const { checkAction: check } = require('../utils/guardrails-util');
+
+         expect(check({ action: 'limitRange', cpuLimit: 1000, memoryLimit: 1024 }, { limitRange: null }).allowed).toBe(true);
+         expect(check({ action: 'limitRange', cpuLimit: 999, memoryLimit: 1024 }, { limitRange: null }).reason)
+            .toBe('O processador máximo de cada container não pode ficar abaixo de 1000m (milésimos de núcleo).');
       });
    });
 });

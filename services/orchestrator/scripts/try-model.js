@@ -6,14 +6,14 @@
  *
  * Como não lê o cluster, as regras de segurança são verificadas como se nenhum componente tivesse HPA:
  * nas ações HPA, os valores não ditos são completados com os de um HPA novo (como faz o 'plan-service'),
- * e nas de mudar recursos com uns recursos de exemplo.
+ * nas de mudar recursos com uns recursos de exemplo, e nas do LimitRange com os mínimos (como se ainda não houvesse LimitRange).
  * Uma frase está certa quando a tradução do modelo é a esperada; nas que devem ser recusadas, quando é recusada;
  * e nas que não são ações (ex: desligar um componente), quando o modelo responde 'unsupported'.
  *
  * Correr com 'npm run try-model', com o Ollama ligado e o modelo descarregado ('ollama pull qwen2.5:3b').
  * Usa as variáveis do '.env' e, se faltarem, os valores do '.env.example'.
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
@@ -26,9 +26,11 @@ process.env.OLLAMA_TIMEOUT_MS ??= '120000';
 process.env.MAX_REPLICAS ??= '5';
 process.env.MAX_CPU ??= '1';
 process.env.MAX_MEMORY ??= '1Gi';
+process.env.LIMIT_RANGE_MIN_CPU ??= '2';
+process.env.LIMIT_RANGE_MIN_MEMORY ??= '4Gi';
 
 const { interpretInstruction } = require('../services/ollama-service');
-const { checkAction, defaultHpaMinReplicas, defaultCpuPercent } = require('../utils/guardrails-util');
+const { checkAction, defaultHpaMinReplicas, defaultCpuPercent, limitRangeMinCpu, limitRangeMinMemory } = require('../utils/guardrails-util');
 
 
 // frases de teste e o resultado esperado:
@@ -76,7 +78,13 @@ const cases = [
    { text: 'Muda os recursos da frota: 100m de CPU reservado e 300m de limite', action: { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 300, memoryRequest: null, memoryLimit: null } },
    { text: 'Dá 4 núcleos à frota', refused: true },
    { text: 'Põe o ollama com 2 GB de memória', refused: true },
-   { text: 'Põe o escalamento automático da autenticação a 60% do processador', action: { action: 'hpa', component: 'auth', minReplicas: null, maxReplicas: null, cpuPercent: 60 } }
+   { text: 'Põe o escalamento automático da autenticação a 60% do processador', action: { action: 'hpa', component: 'auth', minReplicas: null, maxReplicas: null, cpuPercent: 60 } },
+
+   // LimitRange (os valores não ditos completam-se com os mínimos: 2000m e 4096 MiB)
+   { text: 'Limita cada container do namespace a 3 núcleos', action: { action: 'limitRange', cpuLimit: 3000, memoryLimit: null } },
+   { text: 'Nenhum container do cluster pode usar mais de 8 GB de memória', action: { action: 'limitRange', cpuLimit: null, memoryLimit: 8192 } },
+   { text: 'Cria um LimitRange com 4 núcleos e 6 GB por container', action: { action: 'limitRange', cpuLimit: 4000, memoryLimit: 6144 } },
+   { text: 'Limita todos os containers do namespace a meio núcleo', refused: true }
 ];
 
 // recursos de exemplo de um Deployment, para completar as ações de mudar recursos (como faz o 'plan-service')
@@ -136,7 +144,7 @@ async function main() {
 
 /**
  * Completar os valores não ditos de uma ação: no HPA, com os de um HPA novo (como se o componente ainda não tivesse HPA);
- * nos recursos, com os recursos de exemplo. As outras ações ficam como estão.
+ * nos recursos, com os recursos de exemplo; no LimitRange, com os mínimos. As outras ações ficam como estão.
  *
  * @param   Object  action  ação devolvida pelo modelo
  * @return  Object: a ação completa
@@ -144,6 +152,9 @@ async function main() {
 function completeAction(action) {
    if (action.action === 'resources')
       return Object.fromEntries(Object.entries(action).map(([field, value]) => [field, value ?? exampleResources[field] ?? value]));
+
+   if (action.action === 'limitRange')
+      return { ...action, cpuLimit: action.cpuLimit ?? limitRangeMinCpu, memoryLimit: action.memoryLimit ?? limitRangeMinMemory };
 
    if (action.action !== 'hpa')
       return action;

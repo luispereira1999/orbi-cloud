@@ -10,7 +10,7 @@
  *   - 'ModelUnavailableError': o Ollama está desligado ou respondeu com um erro (ex: o modelo não existe);
  *   - 'ModelResponseError': a resposta não é o JSON esperado.
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
@@ -136,6 +136,14 @@ function parseAction(body) {
             cpuRequest: action.cpuRequest,
             cpuLimit: action.cpuLimit,
             memoryRequest: action.memoryRequest,
+            memoryLimit: action.memoryLimit
+         };
+
+      // o LimitRange vale para o namespace inteiro: não tem componente
+      case 'limitRange':
+         return {
+            action: action.action,
+            cpuLimit: action.cpuLimit,
             memoryLimit: action.memoryLimit
          };
 

@@ -17,12 +17,12 @@
  * Erros: um erro do cluster tem o código HTTP em 'code' (ex: 403 sem permissão, 422 manifesto inválido);
  * se não for possível ligar ao cluster, lança um erro 'ClusterUnavailableError'.
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
 const k8s = require('@kubernetes/client-node');
-const { namespace } = require('../utils/manifest-util');
+const { namespace, limitRangeName } = require('../utils/manifest-util');
 const { parseCpu, parseMemory } = require('../utils/quantity-util');
 
 
@@ -39,6 +39,7 @@ else
 
 const appsApi = kubeConfig.makeApiClient(k8s.AppsV1Api);
 const autoscalingApi = kubeConfig.makeApiClient(k8s.AutoscalingV2Api);
+const coreApi = kubeConfig.makeApiClient(k8s.CoreV1Api);
 const objectApi = k8s.KubernetesObjectApi.makeApiClient(kubeConfig);
 
 
@@ -99,6 +100,34 @@ module.exports = {
          }));
 
       return { 'value': hpas };
+   },
+
+
+   /**
+    * Obter os máximos de processador e de memória de cada container do LimitRange do Orquestrador.
+    *
+    * @return  Object: { value: { cpuLimit, memoryLimit }, ou null se o LimitRange não existir }
+    *          (processador em milésimos de núcleo e memória em MiB; um valor que não esteja definido vem a null)
+    */
+   getLimitRange: async () => {
+      try {
+         const limitRange = await callCluster(() => coreApi.readNamespacedLimitRange({ name: limitRangeName, namespace: namespace }));
+
+         // os máximos de cada container (o LimitRange também pode ter limites de outros tipos, ex: 'Pod')
+         const max = (limitRange.spec?.limits ?? []).find(limit => limit.type === 'Container')?.max;
+
+         return {
+            'value': {
+               cpuLimit: parseCpu(max?.cpu),
+               memoryLimit: toMebibytes(parseMemory(max?.memory))
+            }
+         };
+      } catch (exception) {
+         if (exception.code === 404)
+            return { 'value': null };
+
+         throw exception;
+      }
    },
 
 

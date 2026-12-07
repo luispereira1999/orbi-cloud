@@ -4,7 +4,7 @@
  * O 'fetch' é substituído por um falso: não há rede nem modelo.
  * O endereço, o modelo e o tempo limite vêm do 'tests/setup.js'.
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
@@ -95,6 +95,14 @@ describe('interpretInstruction', () => {
       const result = await interpretInstruction('Põe a frota com meio núcleo e 512 MB de memória máxima');
 
       expect(result.value).toEqual({ action: 'resources', component: 'fleet', cpuRequest: null, cpuLimit: 500, memoryRequest: null, memoryLimit: 512 });
+   });
+
+   test('no LimitRange, devolve só os dois máximos, sem o componente', async () => {
+      mockModelResponse('{"action": "limitRange", "component": "", "replicas": null, "minReplicas": null, "maxReplicas": null, "cpuPercent": null, "cpuRequest": null, "cpuLimit": 3000, "memoryRequest": null, "memoryLimit": null}');
+
+      const result = await interpretInstruction('Nenhum container do namespace pode passar de 3 núcleos');
+
+      expect(result.value).toEqual({ action: 'limitRange', cpuLimit: 3000, memoryLimit: null });
    });
 
    test('num pedido não reconhecido, devolve só a ação e o componente', async () => {

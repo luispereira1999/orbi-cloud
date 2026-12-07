@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Orbi - Orquestrador",
-    "description": "Pedidos e testes do Orquestrador: ações escalar, HPA (criar, alterar e desativar) e mudar recursos. Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e repõe as de antes, cria, altera e desativa o HPA da Frota, e muda os recursos da Frota e repõe os de antes, deixando o cluster como estava. Mudar os recursos troca o pod da Frota (o Deployment de teste tem de ter recursos definidos e um só container). Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
+    "description": "Pedidos e testes do Orquestrador: ações escalar, HPA (criar, alterar e desativar), mudar recursos e LimitRange. Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e repõe as de antes, cria, altera e desativa o HPA da Frota, e muda os recursos da Frota e repõe os de antes, deixando o cluster como estava, exceto o LimitRange (que o Orquestrador não pode apagar: fica com 3 núcleos e 8 GiB por container). Mudar os recursos troca o pod da Frota (o Deployment de teste tem de ter recursos definidos e um só container). Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1751,6 +1751,333 @@
       ]
     },
     {
+      "name": "LimitRange (usam o modelo de linguagem)",
+      "description": "O Orquestrador não pode apagar o LimitRange (não tem essa permissão), por isso a pasta deixa-o com 3 núcleos e 8 GiB por container, que não impedem nenhum container do Chart de arrancar. Os pedidos podem correr outra vez: o primeiro plano diz sempre os dois valores. Para o apagar: kubectl delete limitrange orbi-limits -n orbi.",
+      "item": [
+        {
+          "name": "Plano: limitar cada container do namespace a 3 núcleos e 6 GB",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed).to.eql(true));",
+                  "pm.test('Ação: 3000m de processador e 6144 MiB de memória, sem componente', () => {",
+                  "   pm.expect(plan.action).to.eql({ action: 'limitRange', cpuLimit: 3000, memoryLimit: 6144 });",
+                  "});",
+                  "pm.test('Manifesto: o LimitRange orbi-limits, com os máximos de cada container', () => {",
+                  "   pm.expect(plan.manifest.kind).to.eql('LimitRange');",
+                  "   pm.expect(plan.manifest.metadata.name).to.eql('orbi-limits');",
+                  "   pm.expect(plan.manifest.spec.limits).to.eql([{ type: 'Container', max: { cpu: '3000m', memory: '6144Mi' } }]);",
+                  "});",
+                  "pm.collectionVariables.set('limitRangeAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Limita cada container do namespace a 3 núcleos e 6 GB de memória\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Aplicar o LimitRange",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));",
+                  "pm.test('Máximos: 3000m e 6144 MiB', () => pm.expect(pm.response.json().data[0].newValue).to.eql({ cpuLimit: 3000, memoryLimit: 6144 }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{limitRangeAction}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Plano: alterar só a memória máxima (o processador fica como está)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed).to.eql(true));",
+                  "pm.test('Antes: 3000m e 6144 MiB', () => pm.expect(plan.currentValue).to.eql({ cpuLimit: 3000, memoryLimit: 6144 }));",
+                  "pm.test('Depois: o processador como estava e 8192 MiB', () => pm.expect(plan.newValue).to.eql({ cpuLimit: 3000, memoryLimit: 8192 }));",
+                  "pm.collectionVariables.set('limitRangeAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Nenhum container do cluster pode usar mais de 8 GB de memória\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Aplicar a alteração do LimitRange",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Máximos: 3000m e 8192 MiB', () => pm.expect(pm.response.json().data[0].newValue).to.eql({ cpuLimit: 3000, memoryLimit: 8192 }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{limitRangeAction}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Plano recusado: processador abaixo do mínimo (meio núcleo)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Motivo: abaixo do mínimo', () => pm.expect(plan.reason).to.include('não pode ficar abaixo de 2000m'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Limita todos os containers do namespace a meio núcleo\"\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+          }
+        },
+        {
+          "name": "Aplicar recusado: os mesmos valores",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: O LimitRange já tem estes valores.', () => pm.expect(pm.response.json().message).to.include('O LimitRange já tem estes valores.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{limitRangeAction}}\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Aplicar recusado: memória abaixo do mínimo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: A memória máxima de cada container não pode ficar abaixo de 4096 MiB.', () => pm.expect(pm.response.json().message).to.include('A memória máxima de cada container não pode ficar abaixo de 4096 MiB.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"action\": \"limitRange\",\n    \"cpuLimit\": 3000,\n    \"memoryLimit\": 1024\n  }\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        },
+        {
+          "name": "Aplicar recusado: com um componente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensagem: A ação tem campos inesperados.', () => pm.expect(pm.response.json().message).to.include('A ação tem campos inesperados.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {\n    \"action\": \"limitRange\",\n    \"component\": \"fleet\",\n    \"cpuLimit\": 3000,\n    \"memoryLimit\": 8192\n  }\n}"
+            },
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+          }
+        }
+      ]
+    },
+    {
       "name": "Limpeza",
       "item": [
         {
@@ -1877,6 +2204,10 @@
     },
     {
       "key": "resourcesRestore",
+      "value": ""
+    },
+    {
+      "key": "limitRangeAction",
       "value": ""
     }
   ]

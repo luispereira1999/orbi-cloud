@@ -30,7 +30,9 @@ metadata:
   labels:
     app: {{ $name }}
 spec:
+  {{- if $c.replicas }}
   replicas: {{ $c.replicas }}
+  {{- end }}
   selector:
     matchLabels:
       app: {{ $name }}
@@ -38,7 +40,13 @@ spec:
     metadata:
       labels:
         app: {{ $name }}
+      annotations:
+        # muda quando a configuração muda, para o Kubernetes trocar os pods (o envFrom só se lê no arranque)
+        checksum/config: {{ $c | toJson | sha256sum }}
     spec:
+      {{- if $c.serviceAccount }}
+      serviceAccountName: {{ $c.serviceAccount }}
+      {{- end }}
       containers:
         - name: {{ $name }}
           image: {{ $.Values.imageRegistry }}/orbi-{{ $name }}:{{ $.Values.imageTag }}

@@ -9,10 +9,11 @@
  * O do HPA tem sempre todos os campos, porque a lista 'metrics' é substituída por inteiro.
  * O de desativar o HPA só identifica o HPA a apagar (sem 'spec'): não é aplicado, mostra no plano o HPA que vai ser apagado.
  * O de mudar recursos só tem os recursos do único container do Deployment, identificado pelo nome (lido do cluster).
+ * O do LimitRange tem sempre os dois máximos (processador e memória), num LimitRange com um nome fixo.
  *
  * Só se constrói o manifesto de uma ação que já passou nas regras de segurança ('guardrails-util').
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
@@ -26,9 +27,13 @@ const namespace = process.env.KUBERNETES_NAMESPACE;
 if (!namespace)
    throw new Error('Falta no \'.env\' o namespace da Orbi no Kubernetes (KUBERNETES_NAMESPACE).');
 
+// nome do LimitRange que o Orquestrador cria e altera (só há um, para o namespace inteiro)
+const limitRangeName = 'orbi-limits';
+
 
 module.exports = {
    namespace,
+   limitRangeName,
 
 
    /**
@@ -128,6 +133,27 @@ module.exports = {
                         }]
                      }
                   }
+               }
+            };
+
+         // LimitRange: o máximo de processador e de memória de cada container do namespace
+         // (o Kubernetes recusa criar um pod com um container acima destes máximos)
+         case 'limitRange':
+            return {
+               apiVersion: 'v1',
+               kind: 'LimitRange',
+               metadata: {
+                  name: limitRangeName,
+                  namespace: namespace
+               },
+               spec: {
+                  limits: [{
+                     type: 'Container',
+                     max: {
+                        cpu: formatCpu(action.cpuLimit),
+                        memory: formatMemory(action.memoryLimit)
+                     }
+                  }]
                }
             };
 

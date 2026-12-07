@@ -4,11 +4,11 @@
  * O cluster é substituído por um falso ('kubernetes-service').
  * As regras de segurança ('guardrails-util') e o manifesto ('manifest-util') são os verdadeiros.
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
-jest.mock('../services/kubernetes-service', () => ({ getHpas: jest.fn(), getDeployment: jest.fn(), applyManifest: jest.fn(), deleteHpa: jest.fn() }));
+jest.mock('../services/kubernetes-service', () => ({ getHpas: jest.fn(), getDeployment: jest.fn(), getLimitRange: jest.fn(), applyManifest: jest.fn(), deleteHpa: jest.fn() }));
 
 const KubernetesService = require('../services/kubernetes-service');
 const { checkPlan, applyPlan } = require('../services/plan-service');
@@ -46,6 +46,7 @@ function hpaAction(fields) {
 beforeEach(() => {
    KubernetesService.getHpas.mockResolvedValue({ value: [] });
    KubernetesService.getDeployment.mockResolvedValue({ value: { replicas: 1, containers: [{ name: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 }] } });
+   KubernetesService.getLimitRange.mockResolvedValue({ value: null });
    KubernetesService.applyManifest.mockResolvedValue({ value: {} });
    KubernetesService.deleteHpa.mockResolvedValue({ value: {} });
 });
@@ -295,6 +296,72 @@ describe('checkPlan: mudar recursos', () => {
 });
 
 
+describe('checkPlan: LimitRange', () => {
+   // os mínimos vêm do 'tests/setup.js' (2 núcleos e 4 GiB)
+   const limitRange = (fields) => ({ action: 'limitRange', cpuLimit: null, memoryLimit: null, ...fields });
+
+   test('sem LimitRange, os valores não ditos ficam com os mínimos, e o plano mostra o antes (null) e o depois', async () => {
+      const result = await checkPlan(limitRange({ cpuLimit: 3000 }));
+
+      expect(result.value).toEqual({
+         allowed: true,
+         action: { action: 'limitRange', cpuLimit: 3000, memoryLimit: 4096 },
+         manifest: {
+            apiVersion: 'v1',
+            kind: 'LimitRange',
+            metadata: { name: 'orbi-limits', namespace: 'orbi' },
+            spec: { limits: [{ type: 'Container', max: { cpu: '3000m', memory: '4096Mi' } }] }
+         },
+         currentValue: null,
+         newValue: { cpuLimit: 3000, memoryLimit: 4096 }
+      });
+      expect(KubernetesService.applyManifest).toHaveBeenCalledWith(result.value.manifest, true, 'limitRange');
+   });
+
+   test('sem nada dito e sem LimitRange, cria o LimitRange com os mínimos', async () => {
+      const result = await checkPlan(limitRange({}));
+
+      expect(result.value.action).toEqual({ action: 'limitRange', cpuLimit: 2000, memoryLimit: 4096 });
+   });
+
+   test('com um LimitRange, os valores não ditos ficam como estão', async () => {
+      KubernetesService.getLimitRange.mockResolvedValue({ value: { cpuLimit: 3000, memoryLimit: 6144 } });
+
+      const result = await checkPlan(limitRange({ memoryLimit: 8192 }));
+
+      expect(result.value.action).toEqual({ action: 'limitRange', cpuLimit: 3000, memoryLimit: 8192 });
+      expect(result.value.currentValue).toEqual({ cpuLimit: 3000, memoryLimit: 6144 });
+   });
+
+   test('não lê nenhum componente (o LimitRange vale para o namespace inteiro)', async () => {
+      await checkPlan(limitRange({ cpuLimit: 3000 }));
+
+      expect(KubernetesService.getHpas).not.toHaveBeenCalled();
+      expect(KubernetesService.getDeployment).not.toHaveBeenCalled();
+   });
+
+   test('recusa um máximo abaixo do mínimo, sem fazer o dry-run', async () => {
+      const result = await checkPlan(limitRange({ cpuLimit: 500 }));
+
+      expect(result.value).toEqual({ allowed: false, reason: 'O processador máximo de cada container não pode ficar abaixo de 2000m (milésimos de núcleo).' });
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
+   });
+
+   test('recusa uma ação que não muda nada (nada dito, com um LimitRange)', async () => {
+      KubernetesService.getLimitRange.mockResolvedValue({ value: { cpuLimit: 3000, memoryLimit: 6144 } });
+
+      expect((await checkPlan(limitRange({}))).value).toEqual({ allowed: false, reason: 'O LimitRange já tem estes valores.' });
+   });
+
+   test('um erro do cluster no dry-run (ex: sem permissão) recusa a ação', async () => {
+      KubernetesService.applyManifest.mockRejectedValue(apiError(403));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      expect((await checkPlan(limitRange({ cpuLimit: 3000 }))).value).toEqual({ allowed: false, reason: 'O cluster recusou a alteração no ensaio (dry-run).' });
+   });
+});
+
+
 describe('checkPlan: componentes que não se podem alterar', () => {
    test('sem Deployment (ex: um MySQL, que é um StatefulSet), recusa pelo componente e não por não existir', async () => {
       KubernetesService.getDeployment.mockResolvedValue({ value: null });
@@ -349,6 +416,14 @@ describe('applyPlan', () => {
 
       expect(result.value.allowed).toBe(true);
       expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false, 'resources');
+   });
+
+   test('aplica o LimitRange completo', async () => {
+      const result = await applyPlan({ action: 'limitRange', cpuLimit: 3000, memoryLimit: null });
+
+      expect(result.value.allowed).toBe(true);
+      expect(KubernetesService.applyManifest).toHaveBeenNthCalledWith(2, result.value.manifest, false, 'limitRange');
+      expect(result.value.manifest.spec.limits[0].max).toEqual({ cpu: '3000m', memory: '4096Mi' });
    });
 
    test('desativar o HPA: um erro do cluster ao apagar a sério passa (ex: o HPA já foi apagado)', async () => {

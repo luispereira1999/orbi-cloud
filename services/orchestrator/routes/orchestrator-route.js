@@ -1,7 +1,7 @@
 /**
  * Contém as assinaturas das rotas do Orquestrador (só para o administrador).
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
@@ -21,9 +21,11 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *     description: >
  *       O modelo de linguagem traduz a instrução numa ação, que é validada pelas regras de segurança e pelo cluster (dry-run), sem alterar nada.
  *       Uma ação recusada também é um plano, com 'allowed' a false e o motivo em 'reason'.
- *       Ações: escalar ('scale'), criar ou alterar o escalamento automático ('hpa'), desativá-lo ('hpaOff') e mudar os recursos ('resources').
+ *       Ações: escalar ('scale'), criar ou alterar o escalamento automático ('hpa'), desativá-lo ('hpaOff'), mudar os recursos ('resources')
+ *       e limitar o processador e a memória máximos de cada container do namespace ('limitRange').
  *       No HPA, os valores que o administrador não disser ficam com os do HPA atual (ou, sem HPA, mínimo 1 e processador a 70%);
- *       nos recursos, ficam com os atuais do Deployment (processador em milésimos de núcleo e memória em MiB). O plano devolve a ação completa.
+ *       nos recursos, ficam com os atuais do Deployment (processador em milésimos de núcleo e memória em MiB);
+ *       no LimitRange, ficam com os do LimitRange atual (ou, sem LimitRange, com os mínimos da configuração). O plano devolve a ação completa.
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
  *       required: true
@@ -42,6 +44,9 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *             resources:
  *               summary: Mudar recursos
  *               value: { instruction: 'Põe a frota com meio núcleo de processador máximo' }
+ *             limitRange:
+ *               summary: LimitRange
+ *               value: { instruction: 'Limita cada container do namespace a 3 núcleos' }
  *     responses:
  *       200:
  *         description: Plano criado (a ação pode ter sido permitida ou recusada).
@@ -115,6 +120,24 @@ const { checkToken, checkRole } = require('../middlewares/auth-middleware');
  *                               containers: [{ name: 'fleet', resources: { requests: { cpu: '100m', memory: '128Mi' }, limits: { cpu: '500m', memory: '256Mi' } } }]
  *                       currentValue: { cpuRequest: 100, cpuLimit: 250, memoryRequest: 128, memoryLimit: 256 }
  *                       newValue: { cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 }
+ *               limitRange:
+ *                 summary: LimitRange (novo, a memória não dita fica com o mínimo)
+ *                 value:
+ *                   status: 200
+ *                   success: true
+ *                   message: 'Plano criado.'
+ *                   data:
+ *                     - instruction: 'Limita cada container do namespace a 3 núcleos'
+ *                       action: { action: 'limitRange', cpuLimit: 3000, memoryLimit: 4096 }
+ *                       allowed: true
+ *                       manifest:
+ *                         apiVersion: 'v1'
+ *                         kind: 'LimitRange'
+ *                         metadata: { name: 'orbi-limits', namespace: 'orbi' }
+ *                         spec:
+ *                           limits: [{ type: 'Container', max: { cpu: '3000m', memory: '4096Mi' } }]
+ *                       currentValue: null
+ *                       newValue: { cpuLimit: 3000, memoryLimit: 4096 }
  *               recusada:
  *                 summary: Recusada (componente com HPA)
  *                 value:
@@ -187,6 +210,9 @@ router.post('/plan', [checkToken, checkRole('admin')], orchestratorController.cr
  *             resources:
  *               summary: Mudar recursos
  *               value: { action: { action: 'resources', component: 'fleet', cpuRequest: 100, cpuLimit: 500, memoryRequest: 128, memoryLimit: 256 } }
+ *             limitRange:
+ *               summary: LimitRange
+ *               value: { action: { action: 'limitRange', cpuLimit: 3000, memoryLimit: 4096 } }
  *     responses:
  *       200:
  *         description: A alteração foi aplicada.

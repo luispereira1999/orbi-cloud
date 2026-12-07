@@ -3,7 +3,7 @@
  *
  * O namespace vem do 'tests/setup.js' (KUBERNETES_NAMESPACE=orbi).
  *
- * @updatedAt  27-11-2026
+ * @updatedAt  07-12-2026
  */
 
 
@@ -112,6 +112,29 @@ describe('buildManifest: mudar recursos', () => {
 
    test('só tem os recursos (não mexe na imagem, nas portas nem nas variáveis)', () => {
       expect(Object.keys(buildManifest(action, cluster).spec.template.spec.containers[0])).toEqual(['name', 'resources']);
+   });
+});
+
+
+describe('buildManifest: LimitRange', () => {
+   test('constrói o LimitRange com os máximos de cada container, no formato do Kubernetes', () => {
+      expect(buildManifest({ action: 'limitRange', cpuLimit: 2000, memoryLimit: 4096 }, { limitRange: null })).toEqual({
+         apiVersion: 'v1',
+         kind: 'LimitRange',
+         metadata: { name: 'orbi-limits', namespace: 'orbi' },
+         spec: {
+            limits: [{
+               type: 'Container',
+               max: { cpu: '2000m', memory: '4096Mi' }
+            }]
+         }
+      });
+   });
+
+   test('tem sempre o mesmo nome, mesmo que já exista um LimitRange', () => {
+      const manifest = buildManifest({ action: 'limitRange', cpuLimit: 3000, memoryLimit: 6144 }, { limitRange: { cpuLimit: 2000, memoryLimit: 4096 } });
+
+      expect(manifest.metadata.name).toBe('orbi-limits');
    });
 });
 

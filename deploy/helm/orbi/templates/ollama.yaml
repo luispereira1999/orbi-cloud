@@ -50,6 +50,8 @@ spec:
               ollama serve &
               until ollama list > /dev/null 2>&1; do sleep 2; done
               ollama pull {{ .Values.ollama.model }}
+              printf 'FROM {{ .Values.ollama.model }}\nPARAMETER num_thread {{ .Values.ollama.threads }}\n' > /tmp/Modelfile
+              ollama create {{ .Values.ollama.model }}-orbi -f /tmp/Modelfile
               wait
           ports:
             - containerPort: 11434
@@ -57,8 +59,10 @@ spec:
             {{- toYaml .Values.ollama.resources | nindent 12 }}
           readinessProbe:
             exec:
-              command: ["sh", "-c", "ollama list | grep -q {{ .Values.ollama.model }}"]
+              command: ["sh", "-c", "ollama list | grep -q {{ .Values.ollama.model }}-orbi"]
             periodSeconds: 10
+            # a responder a um pedido, o Ollama usa o processador todo e o 'ollama list' passa de 1 s
+            timeoutSeconds: 10
           volumeMounts:
             - name: models
               mountPath: /root/.ollama
