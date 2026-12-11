@@ -2,12 +2,12 @@
  * Gera a documentação OpenAPI do microsserviço ('public/swagger/swagger.json') a partir dos comentários '@openapi' das rotas.
  *
  * Correr com 'npm run api-docs' sempre que uma rota mudar, e depois também no gateway.
- * Os caminhos são os do gateway.
+ * Os caminhos são os do gateway (exceto as rotas '/health', que o Kubernetes chama diretamente no serviço).
  *
  * Os componentes repetidos noutros microsserviços (ex: 'FailureResponse') têm de ter exatamente o mesmo conteúdo,
  * senão o 'npm run api-docs' do gateway falha.
  *
- * @updatedAt  24-10-2026
+ * @updatedAt  11-12-2026
  */
 
 
@@ -27,7 +27,8 @@ const definition = {
       { url: 'http://localhost:3000', description: 'API Gateway' }
    ],
    tags: [
-      { name: 'Frota', description: 'Microsserviço de Frota' }
+      { name: 'Frota', description: 'Microsserviço de Frota' },
+      { name: 'Saúde', description: 'Verificações de saúde do Kubernetes (só no serviço, não passam pelo gateway)' }
    ],
    components: {
       securitySchemes: {
