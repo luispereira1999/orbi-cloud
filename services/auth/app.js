@@ -1,7 +1,7 @@
 /**
  * Cria o servidor, define as configurações iniciais e as rotas.
  *
- * @updatedAt  14-10-2026
+ * @updatedAt  11-12-2026
  */
 
 
@@ -19,6 +19,7 @@ app.use(express.json());
 
 // rotas
 const defaultRoute = require('./routes/default-route');
+const healthRoute = require('./routes/health-route');
 const authRoute = require('./routes/auth-route');
 const userRoute = require('./routes/user-route');
 const internalRoute = require('./routes/internal-route');
@@ -29,6 +30,9 @@ app.use('/api/users', userRoute);
 // rotas internas: só se usam dentro da rede privada, porque o gateway não encaminha '/internal'
 // (ex: '/internal/jwks.json', onde o gateway e os microsserviços vão buscar a chave pública para validar os tokens)
 app.use('/internal', internalRoute);
+
+// verificações de saúde do Kubernetes (ficam fora de '/api', porque não passam pelo gateway)
+app.use('/health', healthRoute);
 
 // documentação OpenAPI (gerada com 'npm run api-docs')
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));

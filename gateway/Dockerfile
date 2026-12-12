@@ -1,6 +1,10 @@
-# Imagem do API Gateway.
-# Parte da imagem oficial do Node.js (a variante 'alpine' é a mais pequena).
-FROM node:24-alpine
+# Imagem do API Gateway, em duas etapas:
+# a primeira instala os pacotes e a segunda só leva os pacotes instalados e o código
+# (o que fica para trás na primeira, como a cache do npm, não entra na imagem final).
+
+# ---------- etapa 1: instalar os pacotes ----------
+# parte da imagem oficial do Node.js (a variante 'alpine' é a mais pequena)
+FROM node:24-alpine AS build
 
 WORKDIR /app
 
@@ -9,7 +13,16 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-# copiar o código (o '.dockerignore' deixa de fora o '.env' e a pasta 'node_modules')
+
+# ---------- etapa 2: a imagem final ----------
+FROM node:24-alpine
+
+WORKDIR /app
+
+# trazer da primeira etapa só os pacotes instalados
+COPY --from=build /app/node_modules ./node_modules
+
+# copiar o código (o '.dockerignore' deixa de fora o '.env', a pasta 'node_modules' e os testes)
 COPY . .
 
 # correr com o utilizador 'node' (que já existe na imagem) em vez de 'root'
@@ -17,4 +30,5 @@ USER node
 
 EXPOSE 3000
 
+# o gateway não tem base de dados, por isso não há migrações: inicia logo a API
 CMD ["node", "index.js"]

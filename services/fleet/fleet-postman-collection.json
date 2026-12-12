@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Orbi - Frota",
-    "description": "Pedidos e testes do microsserviço de Frota, feitos através do gateway. Corre no Postman (Run collection) ou no terminal com 'npm run test:integration' (Newman), com o sistema ligado ('docker compose up -d --build'). Cada execução cria um gestor e um cliente de teste (emails únicos terminados em '@orbi.test'), uma zona de teste no mar (as zonas não se removem) e duas bicicletas com códigos ao acaso, e no fim retira as bicicletas e remove os utilizadores. Os pedidos de administrador usam o administrador criado no arranque da Autenticação (ADMIN_EMAIL e ADMIN_PASSWORD do docker-compose.yml, iguais às variáveis 'adminEmail' e 'adminPassword'). Fica de fora: a telemetria com o token de uma bicicleta (ainda não é emitido) e as rotas internas (o gateway não as encaminha).",
+    "description": "Pedidos e testes do microsserviço de Frota, feitos através do gateway. Corre no Postman (Run collection) ou no terminal com 'npm run test:integration' (Newman), com o sistema ligado ('docker compose up -d --build'). Cada execução cria um gestor e um cliente de teste (emails únicos terminados em '@orbi.test'), uma zona de teste no mar (as zonas não se removem) e duas bicicletas com códigos ao acaso, e no fim retira as bicicletas e remove os utilizadores. Os pedidos de administrador usam o administrador criado no arranque da Autenticação (ADMIN_EMAIL e ADMIN_PASSWORD do docker-compose.yml, iguais às variáveis 'adminEmail' e 'adminPassword'). Fica de fora: a telemetria com o token de uma bicicleta (ainda não é emitido) e as rotas internas (o gateway não as encaminha). A pasta 'Saúde' vai diretamente ao serviço, só se a variável 'fleetUrl' tiver o seu endereço (ex: 'http://localhost:3002').",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -2197,6 +2197,109 @@
           }
         }
       ]
+    },
+    {
+      "name": "Saúde (no próprio serviço)",
+      "description": "Verificações de saúde do Kubernetes ('/health/live' e '/health/ready'). Não passam pelo gateway: correm só quando a variável 'fleetUrl' tem o endereço do serviço de Frota (ex: 'http://localhost:3002'). Vazia, os pedidos são saltados.",
+      "item": [
+        {
+          "name": "Saúde: o serviço está a correr (live)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// as rotas de saúde não passam pelo gateway: só se chega a elas no endereço do próprio serviço, na variável 'fleetUrl'",
+                  "// (ex: 'http://localhost:3002' com 'npm run start:dev', ou com 'kubectl port-forward' no Minikube).",
+                  "// se a variável estiver vazia (como no 'npm run test:integration', com o Docker Compose), o pedido é saltado",
+                  "if (!pm.variables.get('fleetUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: O serviço está a correr.', () => pm.expect(pm.response.json().message).to.eql('O serviço está a correr.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{fleetUrl}}/health/live"
+          }
+        },
+        {
+          "name": "Saúde: o serviço está pronto (ready)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// as rotas de saúde não passam pelo gateway: só se chega a elas no endereço do próprio serviço, na variável 'fleetUrl'",
+                  "// (ex: 'http://localhost:3002' com 'npm run start:dev', ou com 'kubectl port-forward' no Minikube).",
+                  "// se a variável estiver vazia (como no 'npm run test:integration', com o Docker Compose), o pedido é saltado",
+                  "if (!pm.variables.get('fleetUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// com a base de dados ligada responde 200; sem ela, 503 (e o Kubernetes deixa de lhe enviar pedidos)",
+                  "pm.test('Status 200 (a base de dados responde)', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: O serviço está pronto para receber pedidos.', () => pm.expect(pm.response.json().message).to.eql('O serviço está pronto para receber pedidos.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{fleetUrl}}/health/ready"
+          }
+        },
+        {
+          "name": "Saúde: as rotas de saúde não precisam de token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// as rotas de saúde não passam pelo gateway: só se chega a elas no endereço do próprio serviço, na variável 'fleetUrl'",
+                  "// (ex: 'http://localhost:3002' com 'npm run start:dev', ou com 'kubectl port-forward' no Minikube).",
+                  "// se a variável estiver vazia (como no 'npm run test:integration', com o Docker Compose), o pedido é saltado",
+                  "if (!pm.variables.get('fleetUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// o Kubernetes chama a rota sem token: não pode responder 401",
+                  "pm.test('Não responde 401', () => pm.expect(pm.response.code).to.not.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{fleetUrl}}/health/ready"
+          }
+        }
+      ]
     }
   ],
   "variable": [
@@ -2286,6 +2389,10 @@
     },
     {
       "key": "interventionId",
+      "value": ""
+    },
+    {
+      "key": "fleetUrl",
       "value": ""
     }
   ]

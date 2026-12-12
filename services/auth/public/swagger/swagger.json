@@ -19,6 +19,10 @@
       {
          "name": "Interno",
          "description": "Rotas usadas só dentro da rede privada (o gateway não as encaminha)"
+      },
+      {
+         "name": "Saúde",
+         "description": "Verificações de saúde do Kubernetes (só no serviço, não passam pelo gateway)"
       }
    ],
    "components": {
@@ -414,6 +418,69 @@
                            "status": 503,
                            "success": false,
                            "message": "A API está online, mas não consegue ligar-se à base de dados."
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      },
+      "/health/live": {
+         "get": {
+            "tags": [
+               "Saúde"
+            ],
+            "summary": "O serviço está a correr (liveness)",
+            "description": "Usada pelo Kubernetes, diretamente na porta do serviço (não passa pelo gateway). Se falhar, o Kubernetes reinicia o container. Responde sempre 200, mesmo sem base de dados.",
+            "responses": {
+               "200": {
+                  "description": "O serviço está a correr.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "O serviço está a correr.",
+                           "data": []
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      },
+      "/health/ready": {
+         "get": {
+            "tags": [
+               "Saúde"
+            ],
+            "summary": "O serviço está pronto (readiness)",
+            "description": "Usada pelo Kubernetes, diretamente na porta do serviço (não passa pelo gateway). Se falhar, o Kubernetes deixa de lhe enviar pedidos. Só responde 200 quando a base de dados responde.",
+            "responses": {
+               "200": {
+                  "description": "O serviço está pronto para receber pedidos.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "O serviço está pronto para receber pedidos.",
+                           "data": []
+                        }
+                     }
+                  }
+               },
+               "503": {
+                  "description": "O serviço não consegue ligar-se à base de dados.",
+                  "content": {
+                     "application/json": {
+                        "schema": {
+                           "$ref": "#/components/schemas/FailureResponse"
+                        },
+                        "example": {
+                           "status": 503,
+                           "success": false,
+                           "message": "O serviço não está pronto: não consegue ligar-se à base de dados."
                         }
                      }
                   }

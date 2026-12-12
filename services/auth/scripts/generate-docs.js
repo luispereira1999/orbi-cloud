@@ -2,9 +2,9 @@
  * Gera a documentação OpenAPI do microsserviço ('public/swagger/swagger.json') a partir dos comentários '@openapi' das rotas.
  *
  * Correr com 'npm run api-docs' sempre que uma rota mudar.
- * Os caminhos são os do gateway, exceto as rotas '/internal', que têm o endereço do próprio microsserviço.
+ * Os caminhos são os do gateway, exceto as rotas '/internal' e '/health', que têm o endereço do próprio microsserviço.
  *
- * @updatedAt  23-10-2026
+ * @updatedAt  11-12-2026
  */
 
 
@@ -25,7 +25,8 @@ const definition = {
    ],
    tags: [
       { name: 'Autenticação', description: 'Microsserviço de Autenticação e Utilizadores' },
-      { name: 'Interno', description: 'Rotas usadas só dentro da rede privada (o gateway não as encaminha)' }
+      { name: 'Interno', description: 'Rotas usadas só dentro da rede privada (o gateway não as encaminha)' },
+      { name: 'Saúde', description: 'Verificações de saúde do Kubernetes (só no serviço, não passam pelo gateway)' }
    ],
    components: {
       securitySchemes: {

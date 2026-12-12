@@ -4,7 +4,7 @@
  * Confirmam que a documentação gerada com 'npm run api-docs' tem exatamente as rotas do Express.
  * Se falharem depois de mudar uma rota, falta o comentário '@openapi' ou correr outra vez o 'npm run api-docs'.
  *
- * @updatedAt  24-10-2026
+ * @updatedAt  11-12-2026
  */
 
 
@@ -15,6 +15,7 @@ const swaggerDocument = require('../public/swagger/swagger.json');
 // (a rota de estado, 'GET /api', está documentada com o endereço do gateway: '/api/status/fleet')
 const routers = [
    { prefix: '/api/status/fleet', router: require('../routes/default-route') },
+   { prefix: '/health', router: require('../routes/health-route') },
    { prefix: '/api/vehicles', router: require('../routes/vehicle-route') },
    { prefix: '/api/zones', router: require('../routes/zone-route') }
 ];
@@ -59,8 +60,13 @@ describe('documentação OpenAPI', () => {
       expect(getDocumentedRoutes()).toEqual(getExpressRoutes());
    });
 
-   test('tem as 14 rotas da Frota', () => {
-      expect(getDocumentedRoutes()).toHaveLength(14);
+   test('tem as 16 rotas da Frota (14 da API e 2 de saúde)', () => {
+      expect(getDocumentedRoutes()).toHaveLength(16);
+   });
+
+   test('as rotas de saúde estão no grupo Saúde', () => {
+      expect(swaggerDocument.paths['/health/live'].get.tags).toEqual(['Saúde']);
+      expect(swaggerDocument.paths['/health/ready'].get.tags).toEqual(['Saúde']);
    });
 
    test('as rotas com token documentam o 401 e o 403 com os componentes partilhados', () => {
@@ -72,11 +78,12 @@ describe('documentação OpenAPI', () => {
       }
    });
 
-   test('só a rota de estado é pública', () => {
+   test('só a rota de estado e as de saúde são públicas', () => {
       const publicRoutes = Object.entries(swaggerDocument.paths)
          .filter(([, operations]) => Object.values(operations).some(operation => operation.responses && !operation.security))
-         .map(([path]) => path);
+         .map(([path]) => path)
+         .sort();
 
-      expect(publicRoutes).toEqual(['/api/status/fleet']);
+      expect(publicRoutes).toEqual(['/api/status/fleet', '/health/live', '/health/ready']);
    });
 });

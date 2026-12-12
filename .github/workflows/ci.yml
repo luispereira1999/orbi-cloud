@@ -1,0 +1,120 @@
+# Pipeline de CI/CD do Orbi (capítulo 7 do relatório)
+# - Testes Jest e helm lint em paralelo, em cada push e pull request
+# - Build das imagens em cada push e pull request, se as duas anteriores passarem
+# - Envio para o GHCR só na main e nas tags (etiquetas: SHA, tag Git e latest)
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    name: Testes (${{ matrix.componente.nome }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        componente:
+          - { nome: gateway, pasta: gateway }
+          - { nome: auth, pasta: services/auth }
+          - { nome: fleet, pasta: services/fleet }
+          - { nome: orchestrator, pasta: services/orchestrator }
+    defaults:
+      run:
+        working-directory: ${{ matrix.componente.pasta }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.componente.pasta }}/package-lock.json
+
+      - name: Instalar pacotes
+        run: npm ci
+
+      - name: Testes unitários
+        run: npm run test:unit
+
+  chart:
+    name: Validação do Chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Enquanto o Chart do Daniel não estiver na main, esta tarefa passa sem fazer nada
+      - name: Verificar se o Chart existe
+        id: existe
+        run: |
+          if [ -f deploy/helm/orbi/Chart.yaml ]; then
+            echo "chart=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "O Chart ainda não existe; o helm lint fica para depois."
+            echo "chart=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: azure/setup-helm@v4
+        if: steps.existe.outputs.chart == 'true'
+
+      - name: helm lint
+        if: steps.existe.outputs.chart == 'true'
+        run: helm lint deploy/helm/orbi
+
+  imagens:
+    name: Imagem (${{ matrix.componente.nome }})
+    needs: [testes, chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        componente:
+          - { nome: gateway, pasta: gateway }
+          - { nome: auth, pasta: services/auth }
+          - { nome: fleet, pasta: services/fleet }
+          - { nome: orchestrator, pasta: services/orchestrator }
+    env:
+      # Só publica na main e nas tags; nos pull requests e nos outros branches só constrói
+      PUBLICAR: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Entrar no GHCR
+        if: env.PUBLICAR == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Etiquetas da imagem
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/luispereira1999/orbi-${{ matrix.componente.nome }}
+          tags: |
+            type=sha,format=long
+            type=ref,event=tag
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Construir (e publicar)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.componente.pasta }}
+          push: ${{ env.PUBLICAR == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.componente.nome }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.componente.nome }}

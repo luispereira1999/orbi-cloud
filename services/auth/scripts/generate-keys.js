@@ -7,9 +7,12 @@
  * A chave privada fica no caminho do JWT_PRIVATE_KEY_PATH (por omissão, 'keys/private.pem') e a pública ao lado,
  * em 'public.pem'. As chaves nunca vão para o Git.
  * Se a chave privada já existir, não é substituída (senão todos os tokens emitidos deixavam de ser válidos).
- * No Kubernetes, a chave vem de um Secret, por isso já existe e este script não faz nada.
  *
- * @updatedAt  19-11-2026
+ * No Kubernetes, a chave vem de um Secret (montado como ficheiro no caminho do JWT_PRIVATE_KEY_PATH), por isso já existe
+ * e este script não faz nada. Se faltar, o container não arranca: cada réplica gerava a sua própria chave,
+ * e os tokens assinados por uma réplica eram recusados pelas outras.
+ *
+ * @updatedAt  11-12-2026
  */
 
 
@@ -29,6 +32,12 @@ const publicKeyPath = path.join(keysFolder, 'public.pem');
 if (fs.existsSync(privateKeyPath)) {
    console.log(`A chave privada já existe em '${privateKeyPath}'. Para gerar novas chaves, apagar primeiro os ficheiros .pem.`);
    process.exit(0);
+}
+
+// o Kubernetes define esta variável em todos os containers: lá, a chave tem de vir do Secret e nunca é gerada aqui
+if (process.env.KUBERNETES_SERVICE_HOST) {
+   console.error(`A chave privada não existe em '${privateKeyPath}'. No Kubernetes, tem de vir do Secret (ver o JWT_PRIVATE_KEY_PATH e o volume do Secret no Chart).`);
+   process.exit(1);
 }
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
