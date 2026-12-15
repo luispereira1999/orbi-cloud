@@ -4,7 +4,7 @@
  * O cluster é substituído por um falso ('kubernetes-service').
  * As regras de segurança ('guardrails-util') e o manifesto ('manifest-util') são os verdadeiros.
  *
- * @updatedAt  07-12-2026
+ * @updatedAt  15-12-2026
  */
 
 
@@ -102,6 +102,22 @@ describe('checkPlan: escalar', () => {
       KubernetesService.applyManifest.mockRejectedValue(error);
 
       await expect(checkPlan(action)).rejects.toMatchObject({ name: 'ClusterUnavailableError' });
+   });
+});
+
+
+describe('checkPlan: sem um dos três componentes', () => {
+   test.each([
+      ['um pedido que não é uma ação', { action: 'unsupported' }],
+      ['um componente vazio', { action: 'scale', component: '', replicas: 3 }],
+      ['um componente proibido', { action: 'scale', component: 'orchestrator', replicas: 2 }]
+   ])('%s é recusado sem ler o cluster', async (name, refused) => {
+      const result = await checkPlan(refused);
+
+      expect(result.value.allowed).toBe(false);
+      expect(KubernetesService.getHpas).not.toHaveBeenCalled();
+      expect(KubernetesService.getDeployment).not.toHaveBeenCalled();
+      expect(KubernetesService.applyManifest).not.toHaveBeenCalled();
    });
 });
 

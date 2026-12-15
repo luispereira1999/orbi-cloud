@@ -1,0 +1,1002 @@
+{
+  "info": {
+    "name": "Orbi - Orquestrador (demonstração)",
+    "description": "Demonstração das ações do Orquestrador já feitas: escalar, HPA (ativar, alterar e desativar) e mudar recursos. Os pedidos correm-se um a um, por ordem, e cada um diz na descrição o que mostrar. No fim, o cluster fica como estava (réplicas, HPA e recursos repostos).\n\nEnquanto a rota '/api/orchestrator' não existir no gateway, o login vai diretamente à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl').\n\nAntes de começar: o Minikube com o Orbi instalado no namespace 'orbi' (Deployments 'gateway', 'auth' e 'fleet', a Frota sem HPA), o Ollama ligado com o modelo do '.env' do Orquestrador, a Autenticação em localhost:3001 (ex: 'kubectl port-forward -n orbi svc/auth 3001:3001') e o Orquestrador fora do cluster ('npm run start' em services/orchestrator, porta 3005).\n\nNão cria utilizadores: usa o administrador. Com o Helm Chart, a palavra-passe dele é gerada pelo Helm (comando nas NOTES do Chart) e põe-se na variável 'adminPassword'.\n\nOs pedidos de plano usam o modelo verdadeiro (cerca de 10 s cada).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "authUrl",
+      "value": "http://localhost:3001"
+    },
+    {
+      "key": "orchestratorUrl",
+      "value": "http://localhost:3005"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@orbi.test"
+    },
+    {
+      "key": "adminPassword",
+      "value": "Orbi2026!"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "scaleAction",
+      "value": ""
+    },
+    {
+      "key": "scaleRestore",
+      "value": ""
+    },
+    {
+      "key": "hpaAction",
+      "value": ""
+    },
+    {
+      "key": "hpaOffAction",
+      "value": ""
+    },
+    {
+      "key": "resourcesAction",
+      "value": ""
+    },
+    {
+      "key": "resourcesRestore",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Preparação",
+      "item": [
+        {
+          "name": "Orquestrador online",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{orchestratorUrl}}/api",
+            "description": "Confirma que o Orquestrador está a correr."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login como administrador",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{authUrl}}/api/auth/login",
+            "description": "Inicia sessão como administrador e guarda o token em 'adminToken'. Só o administrador pode usar o Orquestrador.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('adminToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano sem token (recusado)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Mostra que o Orquestrador não aceita pedidos sem sessão iniciada (401).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Escala a frota para 3 réplicas\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Escalar",
+      "item": [
+        {
+          "name": "Plano: escalar a frota para 3 réplicas",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "O modelo traduz o texto livre numa ação. Mostrar na resposta: a ação, o manifesto (só com as réplicas), o valor atual e o novo. Ainda não muda nada no cluster. Antes, pode mostrar-se: kubectl get deploy -n orbi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Escala o serviço da frota para 3 réplicas\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed, plan.reason).to.eql(true));",
+                  "pm.test('Ação: escalar a Frota para 3 réplicas', () => pm.expect(plan.action).to.eql({ action: 'scale', component: 'fleet', replicas: 3 }));",
+                  "// guarda as réplicas de antes, para as repor no fim",
+                  "if (plan.allowed) pm.collectionVariables.set('scaleRestore', JSON.stringify({ action: 'scale', component: 'fleet', replicas: plan.currentValue }));",
+                  "// guarda a ação completa, para o pedido seguinte a aplicar",
+                  "if (plan.allowed) pm.collectionVariables.set('scaleAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aplicar: escalar a frota",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "description": "Aplica a ação do plano (valida outra vez, faz o dry-run e aplica). Depois mostrar: kubectl get deploy fleet -n orbi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{scaleAction}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano recusado: 20 réplicas",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Os guardrails só aceitam de 1 a 5 réplicas. Mostrar o motivo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Escala a frota para 20 réplicas\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado pelos guardrails', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Com o motivo', () => pm.expect(plan.reason).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano recusado: componente proibido",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "O Orquestrador nunca se altera a si próprio (nem as bases de dados).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe o orquestrador com 2 réplicas\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado pelos guardrails', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Com o motivo', () => pm.expect(plan.reason).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano recusado: pedido que não é uma ação",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Apagar não está na lista de ações permitidas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Apaga a base de dados da frota\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado pelos guardrails', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Com o motivo', () => pm.expect(plan.reason).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repor as réplicas de antes",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "description": "Volta a pôr a Frota com as réplicas que tinha.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{scaleRestore}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. HPA (escalamento automático)",
+      "item": [
+        {
+          "name": "Plano: ativar o HPA da frota até 4 réplicas",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Os valores não ditos ficam com os de omissão (mínimo 1, processador a 70%). Mostrar a ação completa e o manifesto do HPA.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe a frota a escalar sozinha até 4 réplicas\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed, plan.reason).to.eql(true));",
+                  "pm.test('HPA até 4 réplicas', () => pm.expect(plan.action.maxReplicas).to.eql(4));",
+                  "// guarda a ação completa, para o pedido seguinte a aplicar",
+                  "if (plan.allowed) pm.collectionVariables.set('hpaAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aplicar: ativar o HPA da frota",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "description": "Cria o HPA. Depois mostrar: kubectl get hpa -n orbi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{hpaAction}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano recusado: escalar à mão com HPA",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Com HPA, a Frota não se escala à mão: o Orquestrador aconselha alterar o HPA.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Escala o serviço da frota para 3 réplicas\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado pelos guardrails', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Com o motivo', () => pm.expect(plan.reason).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano: alterar só o processador do HPA",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Só muda o processador: o mínimo e o máximo ficam como estão (o plano completa-os com os valores atuais).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe o processador do HPA da frota a 50%\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed, plan.reason).to.eql(true));",
+                  "pm.test('Processador a 50%', () => pm.expect(plan.action.cpuPercent).to.eql(50));",
+                  "// guarda a ação completa, para o pedido seguinte a aplicar",
+                  "if (plan.allowed) pm.collectionVariables.set('hpaAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aplicar: alterar o HPA da frota",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "description": "Depois mostrar: kubectl get hpa -n orbi (alvo a 50%)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{hpaAction}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano recusado: desligar a frota",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "\"Desligar a frota\" não é desativar o HPA: o modelo dá \"unsupported\".",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Desliga a frota\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado pelos guardrails', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Com o motivo', () => pm.expect(plan.reason).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano: desativar o HPA da frota",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Desativar é a única coisa que o Orquestrador apaga (o HPA de um dos três componentes).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Desliga o escalamento automático da frota\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed, plan.reason).to.eql(true));",
+                  "pm.test('Ação: desativar o HPA', () => pm.expect(plan.action).to.eql({ action: 'hpaOff', component: 'fleet' }));",
+                  "// guarda a ação completa, para o pedido seguinte a aplicar",
+                  "if (plan.allowed) pm.collectionVariables.set('hpaOffAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aplicar: desativar o HPA da frota",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "description": "Apaga o HPA. Depois mostrar: kubectl get hpa -n orbi (já não aparece)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{hpaOffAction}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Mudar recursos",
+      "item": [
+        {
+          "name": "Plano: processador máximo da frota a 300m",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Só muda o processador máximo: o resto fica com os valores atuais. Antes, pode mostrar-se: kubectl get deploy fleet -n orbi -o jsonpath=\"{.spec.template.spec.containers[0].resources}\"",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe a frota com 300m de processador máximo\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed, plan.reason).to.eql(true));",
+                  "pm.test('Processador máximo a 300m', () => pm.expect(plan.action.cpuLimit).to.eql(300));",
+                  "// guarda os recursos de antes, para os repor no fim",
+                  "if (plan.allowed) pm.collectionVariables.set('resourcesRestore', JSON.stringify({ action: 'resources', component: 'fleet', ...plan.currentValue }));",
+                  "// guarda a ação completa, para o pedido seguinte a aplicar",
+                  "if (plan.allowed) pm.collectionVariables.set('resourcesAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aplicar: mudar os recursos da frota",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "description": "O Kubernetes troca o pod sem parar o serviço. Depois mostrar: kubectl get pods -n orbi (pod novo da Frota)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{resourcesAction}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano: memória máxima da frota a 256 MiB",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "Só muda a memória máxima: o resto fica com os valores atuais.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Põe a frota com 256 MB de memória máxima\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed, plan.reason).to.eql(true));",
+                  "pm.test('Memória máxima a 256 MiB', () => pm.expect(plan.action.memoryLimit).to.eql(256));",
+                  "if (plan.allowed) pm.collectionVariables.set('resourcesAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aplicar: mudar a memória da frota",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "description": "Depois mostrar: kubectl describe deploy fleet -n orbi (memory em Limits a 256Mi)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{resourcesAction}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano recusado: 4 núcleos",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "description": "O máximo é 1 núcleo (MAX_CPU), fixado na configuração e não pela instrução.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Dá 4 núcleos à frota\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado pelos guardrails', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Com o motivo', () => pm.expect(plan.reason).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repor os recursos de antes",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "description": "Volta a pôr os recursos que a Frota tinha.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{resourcesRestore}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
