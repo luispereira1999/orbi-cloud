@@ -6,7 +6,8 @@
  *   2. ler o Deployment do componente (as réplicas e os recursos de cada container);
  *   3. confirmar que o Deployment existe (só para os três componentes: os outros são recusados pelas regras de segurança);
  *   4. nos recursos, confirmar que o Deployment só tem um container (com mais, não se sabe qual alterar);
- *   (no LimitRange, que vale para o namespace inteiro, os passos 1 a 4 são só ler o LimitRange atual)
+ *   (no LimitRange, que vale para o namespace inteiro, os passos 1 a 4 são só ler o LimitRange atual;
+ *   sem um dos três componentes, ex: um pedido 'unsupported', não se lê nada: as regras de segurança recusam)
  *   5. completar a ação (no HPA, os valores não ditos ficam com os do HPA atual ou os de omissão;
  *      nos recursos, com os recursos atuais do Deployment; no LimitRange, com os do LimitRange atual ou os mínimos);
  *   6. as regras de segurança ('guardrails-util', sem rede), com a ação completa e o que se leu do cluster;
@@ -19,7 +20,7 @@
  * O manifesto é sempre construído aqui, a partir da ação: um manifesto enviado pelo cliente nunca é usado.
  * Todas as funções devolvem um objeto { value }.
  *
- * @updatedAt  07-12-2026
+ * @updatedAt  15-12-2026
  */
 
 
@@ -102,6 +103,11 @@ module.exports = {
  *          e as réplicas atuais), ou { reason } se a ação tiver de ser recusada
  */
 async function readComponent(action) {
+   // sem um dos três componentes não se lê o cluster: com o nome vazio, o Kubernetes entendia o pedido como listar
+   // todos os Deployments, o que a ServiceAccount do Orquestrador não pode fazer
+   if (!components.includes(action?.component))
+      return { cluster: { hpa: null, resources: null }, replicas: null };
+
    // 1. HPA do componente: dá o nome e os valores atuais (com dois para o mesmo Deployment, não se sabe qual alterar)
    const hpas = await KubernetesService.getHpas(action?.component);
    if (hpas.value.length > 1)
@@ -110,8 +116,8 @@ async function readComponent(action) {
    // 2. Deployment do componente (as réplicas e os recursos de cada container)
    const deployment = await KubernetesService.getDeployment(action?.component);
 
-   // 3. um dos três componentes tem de existir no cluster (os outros são recusados pelas regras de segurança, com o motivo certo)
-   if (components.includes(action?.component) && deployment.value === null)
+   // 3. o componente tem de existir no cluster
+   if (deployment.value === null)
       return { reason: `O componente '${action.component}' não existe no cluster.` };
 
    // 4. nos recursos, com mais do que um container, não se sabe qual alterar
