@@ -1,7 +1,7 @@
 /**
  * Cria o servidor, define as configurações iniciais e as rotas.
  *
- * @updatedAt  24-10-2026
+ * @updatedAt  11-12-2026
  */
 
 
@@ -19,12 +19,16 @@ app.use(express.json());
 
 // rotas
 const defaultRoute = require('./routes/default-route');
+const healthRoute = require('./routes/health-route');
 const vehicleRoute = require('./routes/vehicle-route');
 const zoneRoute = require('./routes/zone-route');
 
 app.use('/api', defaultRoute);
 app.use('/api/vehicles', vehicleRoute);
 app.use('/api/zones', zoneRoute);
+
+// verificações de saúde do Kubernetes (ficam fora de '/api', porque não passam pelo gateway)
+app.use('/health', healthRoute);
 
 // documentação OpenAPI (gerada com 'npm run api-docs')
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));

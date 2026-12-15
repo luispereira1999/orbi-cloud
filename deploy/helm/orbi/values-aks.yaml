@@ -1,0 +1,11 @@
+# Valores para o AKS (Azure Kubernetes Service), por cima do values.yaml.
+# Só tem o que muda em relação ao Minikube:
+#   helm install orbi deploy/helm/orbi -n orbi --create-namespace -f deploy/helm/orbi/values-aks.yaml
+
+# no AKS as imagens vêm do GHCR: descarrega-se sempre a versão mais recente da etiqueta
+imagePullPolicy: Always
+
+components:
+  gateway:
+    # o AKS cria um balanceador de carga da Azure com um endereço público
+    serviceType: LoadBalancer

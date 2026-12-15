@@ -1,0 +1,76 @@
+{{- range .Values.mysql.databases }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql-{{ . }}
+  labels:
+    app: mysql-{{ . }}
+spec:
+  clusterIP: None
+  selector:
+    app: mysql-{{ . }}
+  ports:
+    - port: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql-{{ . }}
+  labels:
+    app: mysql-{{ . }}
+spec:
+  serviceName: mysql-{{ . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mysql-{{ . }}
+  template:
+    metadata:
+      labels:
+        app: mysql-{{ . }}
+    spec:
+      containers:
+        - name: mysql
+          image: {{ $.Values.mysql.image }}
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_DATABASE
+              value: {{ . }}
+            - name: MYSQL_USER
+              value: {{ . }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: orbi-secrets
+                  key: mysql-{{ . }}-password
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: orbi-secrets
+                  key: mysql-{{ . }}-root-password
+          resources:
+            {{- toYaml $.Values.mysql.resources | nindent 12 }}
+          # 127.0.0.1 para não responder antes de o MySQL estar pronto na primeira vez
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1"]
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ $.Values.mysql.storage }}
+{{- end }}

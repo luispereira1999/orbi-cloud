@@ -4,7 +4,7 @@
  * Junta as rotas do gateway com o 'public/swagger/swagger.json' de cada microsserviço em 'services/'.
  * Correr com 'npm run api-docs' depois de gerar a documentação dos microsserviços.
  *
- * @updatedAt  21-11-2026
+ * @updatedAt  11-12-2026
  */
 
 
@@ -32,7 +32,8 @@ const document = swaggerJsdoc({
          { url: 'http://localhost:3000', description: 'API Gateway' }
       ],
       tags: [
-         { name: 'Gateway' }
+         { name: 'Gateway' },
+         { name: 'Saúde', description: 'Verificações de saúde do Kubernetes (as do gateway; as dos microsserviços não passam pelo gateway)' }
       ],
       components: {
          securitySchemes: {},

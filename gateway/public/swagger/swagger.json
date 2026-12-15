@@ -16,6 +16,10 @@
          "name": "Gateway"
       },
       {
+         "name": "Saúde",
+         "description": "Verificações de saúde do Kubernetes (as do gateway; as dos microsserviços não passam pelo gateway)"
+      },
+      {
          "name": "Autenticação",
          "description": "Microsserviço de Autenticação e Utilizadores"
       },
@@ -183,6 +187,54 @@
                            "status": 200,
                            "success": true,
                            "message": "O gateway está online!",
+                           "data": []
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      },
+      "/health/live": {
+         "get": {
+            "tags": [
+               "Saúde"
+            ],
+            "summary": "O gateway está a correr (liveness)",
+            "description": "Usada pelo Kubernetes. Se falhar, o Kubernetes reinicia o container. Responde sempre 200. As rotas '/health' dos microsserviços não são encaminhadas pelo gateway.",
+            "responses": {
+               "200": {
+                  "description": "O gateway está a correr.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "O serviço está a correr.",
+                           "data": []
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      },
+      "/health/ready": {
+         "get": {
+            "tags": [
+               "Saúde"
+            ],
+            "summary": "O gateway está pronto (readiness)",
+            "description": "Usada pelo Kubernetes. Se falhar, o Kubernetes deixa de lhe enviar pedidos. Responde sempre 200, porque o gateway não tem base de dados e não depende de um microsserviço estar disponível.",
+            "responses": {
+               "200": {
+                  "description": "O gateway está pronto para receber pedidos.",
+                  "content": {
+                     "application/json": {
+                        "example": {
+                           "status": 200,
+                           "success": true,
+                           "message": "O serviço está pronto para receber pedidos.",
                            "data": []
                         }
                      }

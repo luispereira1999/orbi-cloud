@@ -2,9 +2,10 @@
 % ---- 8 Instalação e Execução no Minikube ----
 % ----
 \chapter{Instalação e Execução no Minikube}\label{sec:instalacao}
+Este capítulo explica como instalar e usar a Orbi num \textit{cluster} \textit{Minikube} e como foi publicada no AKS.
 
 \section{Pré-requisitos}\label{sec:pre-requisitos}
-Para instalar a Orbi num \textit{cluster} local são precisos o \textit{Docker}, o \textit{Minikube}, o \texttt{kubectl} (a ferramenta de linha de comandos do \textit{Kubernetes}) e o Helm. Como se referiu no capítulo 5, o \textit{cluster} tem de ser criado com cerca de 8 GB de memória e quatro processadores, por causa do modelo de linguagem, com o \textit{Calico}, sem o qual as NetworkPolicies não têm efeito, e com o \textit{metrics-server}, de que o HPA precisa para saber o uso do processador:
+Para instalar a Orbi num \textit{cluster} local são precisos o \textit{Docker}, o \textit{Minikube}, o \texttt{kubectl} (a ferramenta de linha de comandos do \textit{Kubernetes}) e o Helm. Como se referiu no capítulo~\ref{sec:helm}, o \textit{cluster} tem de ser criado com cerca de 8 GB de memória e quatro processadores, por causa do modelo de linguagem, com o \textit{Calico}, sem o qual as NetworkPolicies não têm efeito, e com o \textit{metrics-server}, de que o HPA precisa para saber o uso do processador:
 
 {\small
 \begin{verbatim}
@@ -32,6 +33,7 @@ Helm & 4.3.2 \\
 \hline
 \textit{Node.js} (nas imagens) & 24 \\
 \hline
+% [falta: confirmar a versão do Ollama da imagem do Chart]
 \textit{Ollama} & 0.40.17 \\
 \hline
 Modelo de linguagem & \textit{Qwen2.5} 3B \\
@@ -40,11 +42,54 @@ Modelo de linguagem & \textit{Qwen2.5} 3B \\
 \end{table}
 
 \section{Instalação}\label{sec:instalacao-helm}
-% helm install orbi deploy/helm/orbi (as imagens são públicas no GHCR: não é preciso token).
+% [falta: Helm Chart (Daniel Sousa): confirmar os passos e os nomes]
+Com o \textit{cluster} preparado, a Orbi instala-se a partir da pasta do repositório com um único comando:
+
+{\small
+\begin{verbatim}
+helm install orbi deploy/helm/orbi --namespace orbi --create-namespace
+\end{verbatim}
+}
+
+As imagens estão públicas no GHCR, por isso o \textit{cluster} descarrega-as sem credenciais. Na primeira instalação, o \textit{Ollama} descarrega o modelo de linguagem para o seu volume, o que pode demorar alguns minutos, e cada microsserviço cria as tabelas da sua base de dados. O estado dos componentes acompanha-se com o comando seguinte, e a instalação termina quando todos os pods estão prontos:
+
+{\small
+\begin{verbatim}
+kubectl get pods -n orbi
+\end{verbatim}
+}
+
+No fim da instalação, o Helm mostra o comando para ler a palavra-passe do primeiro administrador, que foi gerada nesse momento.
 
 \section{Utilização}\label{sec:utilizacao}
-% Aceder ao gateway (minikube service), a documentação, o administrador, o orquestrador (exemplos de pedidos).
+% [falta: Helm Chart e rota do Orquestrador no gateway]
+A API Gateway é a única porta de entrada do sistema. No \textit{Minikube}, o seu endereço obtém-se com:
+
+{\small
+\begin{verbatim}
+minikube service gateway -n orbi --url
+\end{verbatim}
+}
+
+A documentação da API fica no caminho \texttt{/api-docs} desse endereço, e o primeiro acesso faz-se com a conta do administrador (\texttt{admin@orbi.test}) e a palavra-passe lida no passo anterior. Para ter dados de exemplo, como zonas, um gestor, um cliente e algumas bicicletas, pode correr-se o \textit{script} \texttt{npm run seed-demo} na raiz do repositório, apontado para esse endereço.
+
+O Orquestrador usa-se pelas rotas descritas no capítulo~\ref{sec:ia}, com o \textit{token} do administrador. Primeiro, pede-se o plano de uma instrução:
+
+{\small
+\begin{verbatim}
+POST /api/orchestrator/plan
+{ "instruction": "Escala a frota para 3 réplicas" }
+\end{verbatim}
+}
+
+Se o administrador concordar com o plano, envia a ação devolvida para \texttt{/api/orchestrator/apply}. As alterações aplicadas ficam nos registos do Orquestrador, que se leem com:
+
+{\small
+\begin{verbatim}
+kubectl logs deployment/orchestrator -n orbi
+\end{verbatim}
+}
 
 \section{Publicação no AKS}\label{sec:aks}
-% Só no fim do trabalho: ficheiro de valores para o AKS. Base: o que foi feito em Arquiteturas
-% (deploy/azure: dois nós Standard_B2s_v2, região spaincentral, HTTPS com o Caddy, custos).
+% [falta: publicação no AKS (em grupo): confirmar a região, os nós, o HTTPS e os custos]
+No fim do trabalho, a Orbi foi publicada no AKS, com o mesmo Helm Chart e um ficheiro de valores próprio para a \textit{cloud}. O \textit{cluster} foi criado na região \texttt{spaincentral}, uma das permitidas pela conta \textit{Azure for Students}, no escalão gratuito do AKS e com dois nós \texttt{Standard\_B2s\_v2}, máquinas virtuais com dois processadores e 8 GB de memória cada. A instalação usou o mesmo comando do \textit{Minikube}, com o ficheiro de valores do AKS, que muda os recursos e a forma de receber os pedidos por HTTPS: \textbf{[a preencher: forma de receber HTTPS e endereço público]}. Para poupar os créditos, o \textit{cluster} foi parado quando não estava a ser usado, com o comando \texttt{az aks stop}: \textbf{[a preencher: custo por dia, ligado e parado]}.

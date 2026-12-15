@@ -2,7 +2,8 @@
 % ---- 7 CI/CD ----
 % ----
 \chapter{CI/CD}\label{sec:cicd}
-Este capítulo descreve a \textit{pipeline} de integração e entrega contínuas que será criada com o \textit{GitHub Actions}. A \textit{pipeline} ficará definida num único ficheiro do repositório, \texttt{.github/workflows/ci.yml}, e correrá sozinha sempre que o código for alterado. Estará dividida em três tarefas, apresentadas na tabela seguinte.
+% [falta: capítulo de Luís Ribeiro: o ci.yml todo e a captura de uma execução]
+Este capítulo descreve a \textit{pipeline} de integração e entrega contínuas criada com o \textit{GitHub Actions}. A \textit{pipeline} está definida num único ficheiro do repositório, \texttt{.github/workflows/ci.yml}, e corre sozinha sempre que o código é alterado. Está dividida em três tarefas, apresentadas na tabela seguinte.
 
 \begin{table}[H]
 \caption{Tarefas da \textit{pipeline} de CI/CD.}\label{tab:tarefas-cicd}
@@ -20,24 +21,24 @@ Imagens & Em cada \textit{push} e \textit{pull request}, se as duas anteriores p
 \end{tabularx}
 \end{table}
 
-Os testes e a validação do Chart vão correr ao mesmo tempo, e a construção das imagens só vai começar se os dois passarem.
-% [entrega final] Assim, uma versão com erros nunca chega a ser publicada.
-% [entrega final] O resultado aparece em cada \textit{pull request}, para os autores só juntarem à \textit{branch} principal as alterações que passem.
+Os testes e a validação do Chart correm ao mesmo tempo, e a construção das imagens só começa se os dois passarem.
+Assim, uma versão com erros nunca chega a ser publicada.
+O resultado aparece em cada \textit{pull request}, para os autores só juntarem à \textit{branch} principal as alterações que passem.
 
 \section{Testes}\label{sec:ci-testes}
-A primeira tarefa correrá com o \textit{Jest} (uma biblioteca de testes para \textit{JavaScript}) os testes unitários, que já existem nos componentes atuais e cobrem as validações, as regras de negócio e as respostas das rotas. A tarefa será repetida para cada componente (a API Gateway, a Autenticação, a Frota e o Orquestrador) em paralelo, por isso um erro num componente aparecerá logo identificado.
-% [entrega final] Em cada um, a \textit{pipeline} instala os pacotes com o \texttt{npm ci}, que usa exatamente as versões registadas no repositório, e corre o \texttt{npm run test:unit}.
+A primeira tarefa corre os testes unitários com o \textit{Jest}, uma biblioteca de testes para \textit{JavaScript}. Estes testes já existiam nos componentes e cobrem as validações, as regras de negócio e as respostas das rotas. A tarefa é repetida para cada componente (a API Gateway, a Autenticação, a Frota e o Orquestrador) em paralelo, por isso um erro num componente aparece logo identificado.
+Em cada um, a \textit{pipeline} instala os pacotes com o \texttt{npm ci}, que usa exatamente as versões registadas no repositório, e corre o \texttt{npm run test:unit}.
 
 Os testes unitários não precisam de bases de dados, porque essas partes são substituídas por simulações.
-% [entrega final] Por isso, correm em poucos segundos e sem configuração adicional na \textit{pipeline}.
-Os testes do Orquestrador simularão também o modelo de linguagem e a API do \textit{Kubernetes}, para verificar as regras de segurança sem um \textit{cluster} real.
+Por isso, correm em poucos segundos e sem configuração adicional na \textit{pipeline}.
+Os testes do Orquestrador simulam também o modelo de linguagem e a API do \textit{Kubernetes}, para verificar as regras de segurança sem um \textit{cluster} real.
 
 \section{Construção e Publicação das Imagens}\label{sec:ci-imagens}
-A última tarefa construirá as imagens dos quatro componentes, com os \textit{Dockerfiles} descritos no capítulo~\ref{sec:refatorizacao}, para confirmar que continuam a construir-se sem erros. Só as enviará para o GHCR quando houver alterações na \textit{branch} principal ou quando for criada uma \textit{tag} de versão no Git, para os \textit{pull requests} não publicarem imagens de código que ainda não foi aceite.
-% [entrega final] A \textit{pipeline} autentica-se no GHCR com o \textit{token} que o \textit{GitHub Actions} cria em cada execução, por isso não é preciso guardar credenciais no repositório.
-As imagens serão públicas, para que qualquer \textit{cluster} as possa descarregar sem credenciais, embora o repositório do código seja privado.
+A última tarefa constrói as imagens dos quatro componentes, com os \textit{Dockerfiles} descritos no capítulo~\ref{sec:refatorizacao}, para confirmar que continuam a construir-se sem erros. Só as envia para o GHCR quando há alterações na \textit{branch} principal ou quando é criada uma \textit{tag} de versão no Git, para os \textit{pull requests} não publicarem imagens de código que ainda não foi aceite.
+A \textit{pipeline} autentica-se no GHCR com o \textit{token} que o \textit{GitHub Actions} cria em cada execução, por isso não é preciso guardar credenciais no repositório.
+As imagens são públicas, para que qualquer \textit{cluster} as possa descarregar sem credenciais, embora o repositório do código seja privado.
 
-Cada imagem receberá várias etiquetas, que indicam a versão do código a que corresponde:
+Cada imagem recebe várias etiquetas, que indicam a versão do código a que corresponde:
 
 \begin{itemize}
    \item o identificador único do \textit{commit} (o SHA, um código gerado pelo Git), em todas as publicações, para se saber sempre que código está em cada imagem;
@@ -45,12 +46,19 @@ Cada imagem receberá várias etiquetas, que indicam a versão do código a que 
    \item \texttt{latest}, na \textit{branch} principal, que aponta sempre para a versão mais recente.
 \end{itemize}
 
-% [entrega final] Para instalar uma versão concreta do sistema, basta indicar a sua etiqueta no Helm Chart.
+Para instalar uma versão concreta do sistema, basta indicar a sua etiqueta no Helm Chart.
 
 \section{Validação do Chart}\label{sec:ci-chart}
-O Helm Chart também será verificado em cada alteração, com o \texttt{helm lint}, que confirmará que o Chart está bem escrito e que os modelos geram manifestos bem formados.
-% [entrega final] Se o Chart tiver erros, as imagens não são publicadas.
+O Helm Chart também é verificado em cada alteração, com o \texttt{helm lint}, que confirma que o Chart está bem escrito e que os modelos geram manifestos bem formados.
+Se o Chart tiver erros, as imagens não são publicadas.
 
-A \textit{pipeline} não publicará o sistema automaticamente em nenhum \textit{cluster}.
-% [entrega final] Durante o trabalho, o \textit{cluster} é o \textit{Minikube} de cada um dos autores, que o \textit{GitHub} não consegue alcançar, e a publicação no AKS será feita no fim, com o mesmo Helm Chart.
-As capturas das execuções da \textit{pipeline} serão apresentadas na versão final do relatório, como evidência do seu funcionamento.
+A \textit{pipeline} não publica o sistema automaticamente em nenhum \textit{cluster}.
+Durante o trabalho, o \textit{cluster} foi o \textit{Minikube} de cada um dos autores, que o \textit{GitHub} não consegue alcançar, e a publicação no AKS foi feita no fim, com o mesmo Helm Chart.
+A figura seguinte mostra uma execução da \textit{pipeline} no \textit{GitHub Actions}.
+
+% [falta: trocar a caixa pela captura de uma execução da pipeline]
+\begin{figure}[H]
+\centering
+\fbox{\parbox[c][4cm][c]{0.9\textwidth}{\centering \textbf{[a preencher: captura de uma execução da \textit{pipeline}]}}}
+\caption{Execução da \textit{pipeline} de CI/CD no \textit{GitHub Actions}.}\label{fig:pipeline}
+\end{figure}

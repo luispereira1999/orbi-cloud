@@ -1,7 +1,7 @@
 {
    "info": {
       "name": "Orbi - API Gateway",
-      "description": "Pedidos e testes do API Gateway: rotas públicas, validação do token e verificação da conta na Autenticação. Corre no Postman (Run collection) ou no terminal com 'npm run test:integration' (Newman), com o gateway e a Autenticação ligados. Cada execução regista um utilizador novo, com um email único terminado em '@orbi.test', que no fim fica removido. Os pedidos de administrador usam o administrador criado no arranque da Autenticação (ADMIN_EMAIL e ADMIN_PASSWORD do docker-compose.yml, iguais às variáveis 'adminEmail' e 'adminPassword').",
+      "description": "Pedidos e testes do API Gateway: rotas públicas (incluindo as verificações de saúde do gateway, /health/live e /health/ready), validação do token e verificação da conta na Autenticação. Corre no Postman (Run collection) ou no terminal com 'npm run test:integration' (Newman), com o gateway e a Autenticação ligados. Cada execução regista um utilizador novo, com um email único terminado em '@orbi.test', que no fim fica removido. Os pedidos de administrador usam o administrador criado no arranque da Autenticação (ADMIN_EMAIL e ADMIN_PASSWORD do docker-compose.yml, iguais às variáveis 'adminEmail' e 'adminPassword').",
       "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
    },
    "event": [
@@ -55,6 +55,50 @@
                   "method": "GET",
                   "header": [],
                   "url": "{{baseUrl}}/api"
+               }
+            },
+            {
+               "name": "Saúde do gateway: está a correr (live)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 sem token', () => pm.response.to.have.status(200));",
+                           "pm.test('Mensagem: O serviço está a correr.', () => pm.expect(pm.response.json().message).to.eql('O serviço está a correr.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/health/live"
+               }
+            },
+            {
+               "name": "Saúde do gateway: está pronto (ready)",
+               "event": [
+                  {
+                     "listen": "test",
+                     "script": {
+                        "exec": [
+                           "pm.test('Status 200 sem token', () => pm.response.to.have.status(200));",
+                           "pm.test('Mensagem: O serviço está pronto para receber pedidos.', () => pm.expect(pm.response.json().message).to.eql('O serviço está pronto para receber pedidos.'));"
+                        ]
+                     }
+                  }
+               ],
+               "request": {
+                  "auth": {
+                     "type": "noauth"
+                  },
+                  "method": "GET",
+                  "header": [],
+                  "url": "{{baseUrl}}/health/ready"
                }
             },
             {

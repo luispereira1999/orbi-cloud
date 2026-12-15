@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Orbi - Autenticação e Utilizadores",
-    "description": "Pedidos e testes do microsserviço de Autenticação, feitos através do gateway. Corre no Postman (Run collection) ou no terminal com 'npm run test:integration' (Newman), com o gateway e a Autenticação ligados. Cada execução regista um utilizador novo, com um email único terminado em '@orbi.test'. Os pedidos de administrador usam o administrador criado no arranque da Autenticação (ADMIN_EMAIL e ADMIN_PASSWORD do docker-compose.yml, iguais às variáveis 'adminEmail' e 'adminPassword').",
+    "description": "Pedidos e testes do microsserviço de Autenticação, feitos através do gateway. A pasta 'Saúde' é a exceção: vai diretamente ao serviço, só se a variável 'authUrl' tiver o seu endereço (ex: 'http://localhost:3001'). Corre no Postman (Run collection) ou no terminal com 'npm run test:integration' (Newman), com o gateway e a Autenticação ligados. Cada execução regista um utilizador novo, com um email único terminado em '@orbi.test'. Os pedidos de administrador usam o administrador criado no arranque da Autenticação (ADMIN_EMAIL e ADMIN_PASSWORD do docker-compose.yml, iguais às variáveis 'adminEmail' e 'adminPassword').",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -12,7 +12,8 @@
     { "key": "adminPassword", "value": "Orbi2026!" },
     { "key": "email", "value": "" },
     { "key": "token", "value": "" },
-    { "key": "userId", "value": "" }
+    { "key": "userId", "value": "" },
+    { "key": "authUrl", "value": "" }
   ],
   "auth": {
     "type": "bearer",
@@ -883,6 +884,109 @@
             "pm.test('A resposta vem da Autenticação', () => pm.expect(pm.response.json().message).to.eql('Rota não encontrada.'));"
           ] } }],
           "request": { "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }, "method": "GET", "url": "{{baseUrl}}/api/auth/nao-existe" }
+        }
+      ]
+    },
+    {
+      "name": "Saúde (no próprio serviço)",
+      "description": "Verificações de saúde do Kubernetes ('/health/live' e '/health/ready'). Não passam pelo gateway: correm só quando a variável 'authUrl' tem o endereço do serviço de Autenticação (ex: 'http://localhost:3001'). Vazia, os pedidos são saltados.",
+      "item": [
+        {
+          "name": "Saúde: o serviço está a correr (live)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// as rotas de saúde não passam pelo gateway: só se chega a elas no endereço do próprio serviço, na variável 'authUrl'",
+                  "// (ex: 'http://localhost:3001' com 'npm run start:dev', ou com 'kubectl port-forward' no Minikube).",
+                  "// se a variável estiver vazia (como no 'npm run test:integration', com o Docker Compose), o pedido é saltado",
+                  "if (!pm.variables.get('authUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: O serviço está a correr.', () => pm.expect(pm.response.json().message).to.eql('O serviço está a correr.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{authUrl}}/health/live"
+          }
+        },
+        {
+          "name": "Saúde: o serviço está pronto (ready)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// as rotas de saúde não passam pelo gateway: só se chega a elas no endereço do próprio serviço, na variável 'authUrl'",
+                  "// (ex: 'http://localhost:3001' com 'npm run start:dev', ou com 'kubectl port-forward' no Minikube).",
+                  "// se a variável estiver vazia (como no 'npm run test:integration', com o Docker Compose), o pedido é saltado",
+                  "if (!pm.variables.get('authUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// com a base de dados ligada responde 200; sem ela, 503 (e o Kubernetes deixa de lhe enviar pedidos)",
+                  "pm.test('Status 200 (a base de dados responde)', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: O serviço está pronto para receber pedidos.', () => pm.expect(pm.response.json().message).to.eql('O serviço está pronto para receber pedidos.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{authUrl}}/health/ready"
+          }
+        },
+        {
+          "name": "Saúde: as rotas de saúde não precisam de token",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// as rotas de saúde não passam pelo gateway: só se chega a elas no endereço do próprio serviço, na variável 'authUrl'",
+                  "// (ex: 'http://localhost:3001' com 'npm run start:dev', ou com 'kubectl port-forward' no Minikube).",
+                  "// se a variável estiver vazia (como no 'npm run test:integration', com o Docker Compose), o pedido é saltado",
+                  "if (!pm.variables.get('authUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// o Kubernetes chama a rota sem token: não pode responder 401",
+                  "pm.test('Não responde 401', () => pm.expect(pm.response.code).to.not.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{authUrl}}/health/ready"
+          }
         }
       ]
     }

@@ -2,4 +2,11 @@
 % ---- Conclusão (sem número) ----
 % ----
 \chapter{Conclusão}\label{sec:conclusao}
-% Por escrever no fim.
+% [falta: rever no fim, com os resultados do capítulo 9]
+Este trabalho modernizou a Orbi segundo os padrões \textit{cloud-native}. Os microsserviços foram adaptados para correrem no \textit{Kubernetes}, sem estado e com a configuração e os segredos fornecidos pelo \textit{cluster}. Todo o sistema passou a instalar-se com um único comando, através de um Helm Chart, os testes e a publicação das imagens passaram a ser automáticos, com o \textit{GitHub Actions}, e o sistema foi publicado no AKS.
+
+O Orquestrador mostrou que um modelo de linguagem pequeno e gratuito, a correr dentro do próprio \textit{cluster}, consegue traduzir instruções simples em alterações ao \textit{cluster}, desde que o modelo só interprete e todas as decisões fiquem no código. As regras de segurança, o ensaio no \textit{Kubernetes} e as permissões da ServiceAccount impedem que uma resposta errada do modelo chegue ao \textit{cluster}. Os testes num \textit{cluster} verdadeiro mostraram também que há erros que só aparecem aí, como o dos gestores do \textit{server-side apply}.
+
+O trabalho tem algumas limitações. Sem placa gráfica, o modelo demora alguns segundos a responder. Os registos do Orquestrador perdem-se quando o pod é substituído. O Orquestrador só aceita uma lista fechada de cinco ações. Por fim, a API Gateway guarda a chave pública da Autenticação em memória, por isso uma troca de chaves obriga a reiniciá-la.
+
+Como trabalho futuro, os registos podem passar a ser guardados num sistema central, o Orquestrador pode aceitar mais ações, e o modelo pode ser trocado por um maior ou por um serviço na \textit{cloud}, o que é só uma alteração de configuração. A \textit{pipeline} também pode passar a publicar automaticamente as novas versões no AKS.

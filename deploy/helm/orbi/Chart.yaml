@@ -1,0 +1,17 @@
+# versão do formato dos Charts (a v2 é a do Helm 3 e do Helm 4)
+apiVersion: v2
+
+# nome do Chart: é o nome que aparece no 'helm list'
+name: orbi
+
+# descrição curta do que o Chart instala
+description: Plataforma Orbi (aluguer de bicicletas elétricas) no Kubernetes
+
+# 'application' quer dizer que este Chart instala uma aplicação
+type: application
+
+# versão do CHART: muda sempre que mudares os ficheiros do Chart
+version: 0.1.0
+
+# versão da APLICAÇÃO que o Chart instala (o código do Orbi)
+appVersion: "1.0.0"

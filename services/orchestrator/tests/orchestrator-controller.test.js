@@ -3,7 +3,7 @@
  *
  * O modelo de linguagem e os passos de validação ('plan-service') são substituídos por falsos.
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -17,7 +17,7 @@ const { createResponse, getBody, validId } = require('./helpers');
 
 
 const action = { action: 'scale', component: 'fleet', replicas: 3 };
-const allowedPlan = { allowed: true, manifest: { kind: 'Deployment' }, currentValue: 1, newValue: 3 };
+const allowedPlan = { allowed: true, action: action, manifest: { kind: 'Deployment' }, currentValue: 1, newValue: 3 };
 
 /**
  * Criar um erro com um nome próprio (como os do 'ollama-service' e do 'kubernetes-service').
@@ -156,6 +156,22 @@ describe('applyPlan', () => {
 
       expect(console.log).toHaveBeenCalledWith(expect.stringContaining(`administrador ${validId}`));
       expect(console.log).toHaveBeenCalledWith(expect.stringContaining('(1 -> 3)'));
+   });
+
+   test('regista a ação completa do plano e os valores do HPA em JSON', async () => {
+      const hpaAction = { action: 'hpa', component: 'fleet', minReplicas: 1, maxReplicas: 4, cpuPercent: 70 };
+      PlanService.applyPlan.mockResolvedValue({ value: {
+         allowed: true,
+         action: hpaAction,
+         manifest: { kind: 'HorizontalPodAutoscaler' },
+         currentValue: null,
+         newValue: { minReplicas: 1, maxReplicas: 4, cpuPercent: 70 }
+      } });
+
+      await runApplyPlan({ action: { ...hpaAction, minReplicas: null, cpuPercent: null } });
+
+      expect(console.log).toHaveBeenCalledWith(expect.stringContaining(JSON.stringify(hpaAction)));
+      expect(console.log).toHaveBeenCalledWith(expect.stringContaining('(null -> {"minReplicas":1,"maxReplicas":4,"cpuPercent":70})'));
    });
 
    test('usa só a ação: um manifesto enviado no pedido é ignorado', async () => {

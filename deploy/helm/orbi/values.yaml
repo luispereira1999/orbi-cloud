@@ -1,0 +1,139 @@
+# Valores do Chart do Orbi (preparados para o Minikube).
+
+# bases de dados MySQL: uma para cada microsserviço
+mysql:
+  # imagem oficial do MySQL
+  image: mysql:8.4
+
+  # tamanho do disco de cada base de dados
+  storage: 1Gi
+
+  # processador e memória de cada base de dados
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    # o máximo que pode gastar
+    limits:
+      cpu: 500m
+      memory: 1Gi
+  databases:
+    - auth
+    - fleet
+
+imageRegistry: ghcr.io/luispereira1999
+imageTag: latest
+imagePullPolicy: IfNotPresent
+
+healthProbes: false
+
+components:
+  gateway:
+    port: 3000
+    # sem réplicas: quem as decide é o HPA (senão, cada helm upgrade voltava a pôr este número)
+    serviceType: NodePort
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 384Mi
+    env:
+      AUTH_SERVICE_URL: http://auth:3001
+      FLEET_SERVICE_URL: http://fleet:3002
+      PROXY_TIMEOUT_MS: 10000
+      JWKS_URL: http://auth:3001/internal/jwks.json
+      JWT_ISSUER: orbi-auth
+
+  auth:
+    port: 3001
+    replicas: 1
+    mountKey: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 384Mi
+    env:
+      DB_HOST: mysql-auth
+      DB_PORT: 3306
+      DB_USER: auth
+      DB_NAME: auth
+      JWT_PRIVATE_KEY_PATH: keys/private.pem
+      JWT_ISSUER: orbi-auth
+      JWT_EXPIRES_IN: 7d
+      ADMIN_NAME: Administrador Orbi
+      ADMIN_EMAIL: admin@orbi.test
+    secretEnv:
+      DB_PASSWORD: mysql-auth-password
+      ADMIN_PASSWORD: admin-password
+
+  fleet:
+    port: 3002
+    replicas: 1
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 384Mi
+    env:
+      DB_HOST: mysql-fleet
+      DB_PORT: 3306
+      DB_USER: fleet
+      DB_NAME: fleet
+      JWKS_URL: http://auth:3001/internal/jwks.json
+      JWT_ISSUER: orbi-auth
+      AUTH_TIMEOUT_MS: 10000
+    secretEnv:
+      DB_PASSWORD: mysql-fleet-password
+
+  orchestrator:
+    port: 3005
+    replicas: 1
+    serviceAccount: orchestrator
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 384Mi
+    env:
+      JWKS_URL: http://auth:3001/internal/jwks.json
+      JWT_ISSUER: orbi-auth
+      AUTH_TIMEOUT_MS: 10000
+      KUBERNETES_NAMESPACE: orbi
+      MAX_REPLICAS: 5
+      MAX_CPU: 1
+      MAX_MEMORY: 1Gi
+      # iguais ao maior limite de um container no Chart (o do Ollama)
+      LIMIT_RANGE_MIN_CPU: "2"
+      LIMIT_RANGE_MIN_MEMORY: 4Gi
+      OLLAMA_URL: http://ollama:11434
+      # o modelo que o Chart cria no Ollama, com o número de threads (ver ollama.threads)
+      OLLAMA_MODEL: qwen2.5:3b-orbi
+      OLLAMA_TIMEOUT_MS: 120000
+
+autoscaling:
+  minReplicas: 1
+  maxReplicas: 3
+  cpuPercent: 70
+
+ollama:
+  image: ollama/ollama:latest
+  model: qwen2.5:3b
+  # igual ao limits.cpu: o Ollama conta os núcleos do computador e não o limite, e com threads a mais fica muito lento
+  threads: 2
+  storage: 5Gi
+  resources:
+    requests:
+      cpu: 500m
+      memory: 3Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi

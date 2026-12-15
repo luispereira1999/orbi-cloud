@@ -4,7 +4,7 @@
  * O gateway é o ponto único de entrada do Orbi: a aplicação só conhece este endereço.
  * Não tem base de dados nem lógica de negócio.
  *
- * @updatedAt  23-10-2026
+ * @updatedAt  11-12-2026
  */
 
 
@@ -25,7 +25,11 @@ const app = express();
 
 // rotas do próprio gateway
 const defaultRoute = require('./routes/default-route');
+const healthRoute = require('./routes/health-route');
 app.use('/api', defaultRoute);
+
+// verificações de saúde do Kubernetes (públicas; as dos microsserviços não são encaminhadas, porque ficam fora de '/api')
+app.use('/health', healthRoute);
 
 // visualizar documentação OpenAPI do sistema todo
 // (fazer 'npm run api-docs' dentro da pasta de cada microsserviço e depois na pasta do gateway para gerar toda a documentação)

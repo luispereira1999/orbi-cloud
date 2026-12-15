@@ -4,7 +4,7 @@
  * As duas rotas são sem estado: o plano não é guardado, e o '/apply' recebe a ação de volta e valida-a outra vez.
  * Só o administrador as pode usar (verificado nas rotas, com o 'checkRole').
  *
- * @updatedAt  22-11-2026
+ * @updatedAt  27-11-2026
  */
 
 
@@ -67,7 +67,7 @@ module.exports = {
             return sendFailureResponse(response, 400, plan.value.reason);
 
          // cada alteração aplicada fica nos registos do serviço, com o administrador que a pediu
-         console.log(`[orquestrador] Alteração aplicada pelo administrador ${request.user.id}: ${JSON.stringify(action)} (${plan.value.currentValue} -> ${plan.value.newValue})`);
+         console.log(`[orquestrador] Alteração aplicada pelo administrador ${request.user.id}: ${JSON.stringify(plan.value.action)} (${JSON.stringify(plan.value.currentValue)} -> ${JSON.stringify(plan.value.newValue)})`);
 
          sendSuccessResponse(response, 200, 'A alteração foi aplicada.', [{ action: action, ...plan.value }]);
       } catch (exception) {
