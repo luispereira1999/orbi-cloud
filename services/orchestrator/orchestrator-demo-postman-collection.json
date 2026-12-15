@@ -1,17 +1,13 @@
 {
   "info": {
     "name": "Orbi - Orquestrador (demonstração)",
-    "description": "Demonstração das ações do Orquestrador já feitas: escalar, HPA (ativar, alterar e desativar) e mudar recursos. Os pedidos correm-se um a um, por ordem, e cada um diz na descrição o que mostrar. No fim, o cluster fica como estava (réplicas, HPA e recursos repostos).\n\nEnquanto a rota '/api/orchestrator' não existir no gateway, o login vai diretamente à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl').\n\nAntes de começar: o Minikube com o Orbi instalado no namespace 'orbi' (Deployments 'gateway', 'auth' e 'fleet', a Frota sem HPA), o Ollama ligado com o modelo do '.env' do Orquestrador, a Autenticação em localhost:3001 (ex: 'kubectl port-forward -n orbi svc/auth 3001:3001') e o Orquestrador fora do cluster ('npm run start' em services/orchestrator, porta 3005).\n\nNão cria utilizadores: usa o administrador. Com o Helm Chart, a palavra-passe dele é gerada pelo Helm (comando nas NOTES do Chart) e põe-se na variável 'adminPassword'.\n\nOs pedidos de plano usam o modelo verdadeiro (cerca de 10 s cada).",
+    "description": "Demonstração das ações do Orquestrador: escalar, HPA (ativar, alterar e desativar), mudar recursos e LimitRange. Os pedidos correm-se um a um, por ordem, e cada um diz na descrição o que mostrar. No fim, o cluster fica como estava (réplicas, HPA e recursos repostos), exceto o LimitRange, que o Orquestrador não pode apagar.\n\nTodos os pedidos passam pelo gateway ('baseUrl').\n\nAntes de começar: o Minikube com a Orbi instalada pelo Helm Chart no namespace 'orbi' (a Frota sem HPA) e o gateway aberto em 'baseUrl' ('kubectl port-forward -n orbi svc/gateway 3000:3000').\n\nNão cria utilizadores: usa o administrador. A palavra-passe dele é gerada pelo Helm (comando nas NOTES do Chart) e põe-se na variável 'adminPassword'.\n\nOs pedidos de plano usam o modelo verdadeiro (15 a 35 s cada). O primeiro pode passar de um minuto, enquanto o modelo carrega para a memória: convém fazer um antes de apresentar.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
-      "key": "authUrl",
-      "value": "http://localhost:3001"
-    },
-    {
-      "key": "orchestratorUrl",
-      "value": "http://localhost:3005"
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
     },
     {
       "key": "adminEmail",
@@ -48,6 +44,10 @@
     {
       "key": "resourcesRestore",
       "value": ""
+    },
+    {
+      "key": "limitRangeAction",
+      "value": ""
     }
   ],
   "item": [
@@ -55,14 +55,14 @@
       "name": "0. Preparação",
       "item": [
         {
-          "name": "Orquestrador online",
+          "name": "Orquestrador online (pelo gateway)",
           "request": {
             "auth": {
               "type": "noauth"
             },
             "method": "GET",
             "header": [],
-            "url": "{{orchestratorUrl}}/api",
+            "url": "{{baseUrl}}/api/status/orchestrator",
             "description": "Confirma que o Orquestrador está a correr."
           },
           "event": [
@@ -90,7 +90,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{authUrl}}/api/auth/login",
+            "url": "{{baseUrl}}/api/auth/login",
             "description": "Inicia sessão como administrador e guarda o token em 'adminToken'. Só o administrador pode usar o Orquestrador.",
             "body": {
               "mode": "raw",
@@ -123,7 +123,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Mostra que o Orquestrador não aceita pedidos sem sessão iniciada (401).",
             "body": {
               "mode": "raw",
@@ -167,7 +167,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "O modelo traduz o texto livre numa ação. Mostrar na resposta: a ação, o manifesto (só com as réplicas), o valor atual e o novo. Ainda não muda nada no cluster. Antes, pode mostrar-se: kubectl get deploy -n orbi",
             "body": {
               "mode": "raw",
@@ -213,7 +213,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "description": "Aplica a ação do plano (valida outra vez, faz o dry-run e aplica). Depois mostrar: kubectl get deploy fleet -n orbi",
             "body": {
               "mode": "raw",
@@ -253,7 +253,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Os guardrails só aceitam de 1 a 5 réplicas. Mostrar o motivo.",
             "body": {
               "mode": "raw",
@@ -295,7 +295,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "O Orquestrador nunca se altera a si próprio (nem as bases de dados).",
             "body": {
               "mode": "raw",
@@ -337,7 +337,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Apagar não está na lista de ações permitidas.",
             "body": {
               "mode": "raw",
@@ -379,7 +379,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "description": "Volta a pôr a Frota com as réplicas que tinha.",
             "body": {
               "mode": "raw",
@@ -424,7 +424,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Os valores não ditos ficam com os de omissão (mínimo 1, processador a 70%). Mostrar a ação completa e o manifesto do HPA.",
             "body": {
               "mode": "raw",
@@ -468,7 +468,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "description": "Cria o HPA. Depois mostrar: kubectl get hpa -n orbi",
             "body": {
               "mode": "raw",
@@ -508,7 +508,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Com HPA, a Frota não se escala à mão: o Orquestrador aconselha alterar o HPA.",
             "body": {
               "mode": "raw",
@@ -550,7 +550,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Só muda o processador: o mínimo e o máximo ficam como estão (o plano completa-os com os valores atuais).",
             "body": {
               "mode": "raw",
@@ -594,7 +594,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "description": "Depois mostrar: kubectl get hpa -n orbi (alvo a 50%)",
             "body": {
               "mode": "raw",
@@ -634,7 +634,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "\"Desligar a frota\" não é desativar o HPA: o modelo dá \"unsupported\".",
             "body": {
               "mode": "raw",
@@ -676,7 +676,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Desativar é a única coisa que o Orquestrador apaga (o HPA de um dos três componentes).",
             "body": {
               "mode": "raw",
@@ -720,7 +720,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "description": "Apaga o HPA. Depois mostrar: kubectl get hpa -n orbi (já não aparece)",
             "body": {
               "mode": "raw",
@@ -765,7 +765,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Só muda o processador máximo: o resto fica com os valores atuais. Antes, pode mostrar-se: kubectl get deploy fleet -n orbi -o jsonpath=\"{.spec.template.spec.containers[0].resources}\"",
             "body": {
               "mode": "raw",
@@ -811,7 +811,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "description": "O Kubernetes troca o pod sem parar o serviço. Depois mostrar: kubectl get pods -n orbi (pod novo da Frota)",
             "body": {
               "mode": "raw",
@@ -851,7 +851,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "Só muda a memória máxima: o resto fica com os valores atuais.",
             "body": {
               "mode": "raw",
@@ -894,7 +894,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "description": "Depois mostrar: kubectl describe deploy fleet -n orbi (memory em Limits a 256Mi)",
             "body": {
               "mode": "raw",
@@ -934,7 +934,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "description": "O máximo é 1 núcleo (MAX_CPU), fixado na configuração e não pela instrução.",
             "body": {
               "mode": "raw",
@@ -976,11 +976,226 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "description": "Volta a pôr os recursos que a Frota tinha.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"action\": {{resourcesRestore}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. LimitRange",
+      "description": "O LimitRange vale para o namespace inteiro (não para um componente). O Orquestrador não o pode apagar: fica com 3 núcleos e 8 GiB por container, que não impedem nenhum container do Chart de arrancar. Para o apagar no fim: kubectl delete limitrange orbi-limits -n orbi",
+      "item": [
+        {
+          "name": "Plano: 3 núcleos e 6 GB por container",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orchestrator/plan",
+            "description": "Mostrar: a ação não tem componente, e o manifesto é um LimitRange para o namespace inteiro. Antes, pode mostrar-se: kubectl get limitrange -n orbi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Limita cada container do namespace a 3 núcleos e 6 GB de memória\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed, plan.reason).to.eql(true));",
+                  "pm.test('LimitRange com 3 núcleos e 6 GB', () => pm.expect(plan.action).to.eql({ action: 'limitRange', cpuLimit: 3000, memoryLimit: 6144 }));",
+                  "// guarda a ação completa, para o pedido seguinte a aplicar",
+                  "if (plan.allowed) pm.collectionVariables.set('limitRangeAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aplicar: o LimitRange",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orchestrator/apply",
+            "description": "Depois mostrar: kubectl describe limitrange orbi-limits -n orbi",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{limitRangeAction}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mensagem: A alteração foi aplicada.', () => pm.expect(pm.response.json().message).to.include('A alteração foi aplicada.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano recusado: meio núcleo",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orchestrator/plan",
+            "description": "Nunca abaixo de 2 núcleos e 4 GiB (o maior limite do Chart, o do Ollama): senão, o Ollama não voltava a arrancar.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Limita todos os containers do namespace a meio núcleo\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano recusado pelos guardrails', () => pm.expect(plan.allowed).to.eql(false));",
+                  "pm.test('Com o motivo', () => pm.expect(plan.reason).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plano: só a memória a 8 GB",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orchestrator/plan",
+            "description": "O processador fica como está (3 núcleos).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instruction\": \"Nenhum container do cluster pode usar mais de 8 GB de memória\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data[0];",
+                  "pm.test('Plano permitido', () => pm.expect(plan.allowed, plan.reason).to.eql(true));",
+                  "pm.test('Memória a 8 GB e o processador como estava', () => pm.expect(plan.action).to.eql({ action: 'limitRange', cpuLimit: 3000, memoryLimit: 8192 }));",
+                  "if (plan.allowed) pm.collectionVariables.set('limitRangeAction', JSON.stringify(plan.action));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aplicar: só a memória",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orchestrator/apply",
+            "description": "Depois mostrar: kubectl describe limitrange orbi-limits -n orbi (Max memory 8Gi)",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": {{limitRangeAction}}\n}"
             }
           },
           "event": [

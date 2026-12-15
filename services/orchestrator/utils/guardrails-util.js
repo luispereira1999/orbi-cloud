@@ -14,7 +14,7 @@
  *     (máximos de processador e de memória de cada container do namespace; não tem componente).
  * O namespace não faz parte da ação: o Orquestrador usa sempre o seu, da configuração.
  *
- * @updatedAt  07-12-2026
+ * @updatedAt  15-12-2026
  */
 
 
@@ -270,10 +270,10 @@ function checkLimitRange(action, cluster) {
    if (!Number.isInteger(action.memoryLimit) || action.memoryLimit < limitRangeMinMemory)
       return refuse(`A memória máxima de cada container não pode ficar abaixo de ${limitRangeMinMemory} MiB.`);
 
-   // os mesmos valores do LimitRange atual não mudam nada
+   // uma ação com os mesmos valores do LimitRange atual não muda nada
    const current = cluster.limitRange;
-   if (current && action.cpuLimit === current.cpuLimit && action.memoryLimit === current.memoryLimit)
-      return refuse('O LimitRange já tem estes valores.');
+   if (['cpuLimit', 'memoryLimit'].every(field => action[field] === current?.[field]))
+      return refuse('A ação não muda nenhum valor do LimitRange.');
 
    return { allowed: true };
 }

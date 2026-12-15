@@ -366,7 +366,7 @@ describe('checkPlan: LimitRange', () => {
    test('recusa uma ação que não muda nada (nada dito, com um LimitRange)', async () => {
       KubernetesService.getLimitRange.mockResolvedValue({ value: { cpuLimit: 3000, memoryLimit: 6144 } });
 
-      expect((await checkPlan(limitRange({}))).value).toEqual({ allowed: false, reason: 'O LimitRange já tem estes valores.' });
+      expect((await checkPlan(limitRange({}))).value).toEqual({ allowed: false, reason: 'A ação não muda nenhum valor do LimitRange.' });
    });
 
    test('um erro do cluster no dry-run (ex: sem permissão) recusa a ação', async () => {

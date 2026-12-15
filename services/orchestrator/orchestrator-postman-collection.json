@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Orbi - Orquestrador",
-    "description": "Pedidos e testes do Orquestrador: ações escalar, HPA (criar, alterar e desativar), mudar recursos e LimitRange. Enquanto a rota '/api/orchestrator' não existir no gateway, os pedidos vão diretamente aos serviços: o login à Autenticação ('authUrl') e o resto ao Orquestrador ('orchestratorUrl'); depois, as duas variáveis passam a 'http://localhost:3000'. Corre no Postman (Run collection), com ligados: o 'mysql-auth' no Docker e a Autenticação fora do Docker ('npm run start:dev', porta 3001), o Ollama com o modelo do '.env' do Orquestrador, o Minikube com um Deployment 'fleet' no namespace 'orbi', sem HPA, e o Orquestrador fora do cluster ('npm run start:dev', porta 3005). Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha. A coleção altera as réplicas da Frota e repõe as de antes, cria, altera e desativa o HPA da Frota, e muda os recursos da Frota e repõe os de antes, deixando o cluster como estava, exceto o LimitRange (que o Orquestrador não pode apagar: fica com 3 núcleos e 8 GiB por container). Mudar os recursos troca o pod da Frota (o Deployment de teste tem de ter recursos definidos e um só container). Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
+    "description": "Pedidos e testes do Orquestrador, feitos através do gateway ('baseUrl'): ações escalar, HPA (criar, alterar e desativar), mudar recursos e LimitRange. A pasta de preparação tem os pedidos de saúde, que são a exceção: vão diretamente ao Orquestrador, só se a variável 'orchestratorUrl' tiver o seu endereço (ex: 'http://localhost:3005', com 'npm run start:dev' ou com 'kubectl port-forward' no Minikube). O Orquestrador só existe no Kubernetes: corre no Postman (Run collection), com a Orbi instalada pelo Helm Chart no Minikube (namespace 'orbi', a Frota sem HPA) e o gateway aberto em 'baseUrl' (ex: 'kubectl port-forward -n orbi svc/gateway 3000:3000'). Com o Helm Chart, a palavra-passe do administrador é gerada pelo Helm (comando nas NOTES do Chart) e vai na variável 'adminPassword'. Os pedidos de plano usam o modelo verdadeiro: se o modelo interpretar mal uma frase, o teste falha, e o primeiro pedido pode demorar mais de um minuto (o modelo carrega para a memória). A coleção altera as réplicas da Frota e repõe as de antes, cria, altera e desativa o HPA da Frota, e muda os recursos da Frota e repõe os de antes, deixando o cluster como estava, exceto o LimitRange (que o Orquestrador não pode apagar: fica com 3 núcleos e 8 GiB por container; para o apagar, 'kubectl delete limitrange orbi-limits -n orbi'). Mudar os recursos troca o pod da Frota. Cria um cliente de teste (email único terminado em '@orbi.test') e no fim remove-o.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -9,7 +9,7 @@
       "name": "Preparação",
       "item": [
         {
-          "name": "Orquestrador online",
+          "name": "Orquestrador online (pelo gateway)",
           "event": [
             {
               "listen": "test",
@@ -26,12 +26,23 @@
               "type": "noauth"
             },
             "method": "GET",
-            "url": "{{orchestratorUrl}}/api"
+            "url": "{{baseUrl}}/api/status/orchestrator"
           }
         },
         {
           "name": "Saúde: o serviço está a correr (live)",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// as rotas de saúde não passam pelo gateway: só se chega a elas no endereço do próprio serviço, na variável 'orchestratorUrl'",
+                  "// (ex: 'http://localhost:3005' com 'npm run start:dev', ou com 'kubectl port-forward' no Minikube).",
+                  "// se a variável estiver vazia, o pedido é saltado",
+                  "if (!pm.variables.get('orchestratorUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -53,6 +64,17 @@
         {
           "name": "Saúde: o serviço está pronto (ready)",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// as rotas de saúde não passam pelo gateway: só se chega a elas no endereço do próprio serviço, na variável 'orchestratorUrl'",
+                  "// (ex: 'http://localhost:3005' com 'npm run start:dev', ou com 'kubectl port-forward' no Minikube).",
+                  "// se a variável estiver vazia, o pedido é saltado",
+                  "if (!pm.variables.get('orchestratorUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -98,7 +120,7 @@
               "type": "noauth"
             },
             "method": "POST",
-            "url": "{{authUrl}}/api/auth/login",
+            "url": "{{baseUrl}}/api/auth/login",
             "header": [
               {
                 "key": "Content-Type",
@@ -128,7 +150,7 @@
               "type": "noauth"
             },
             "method": "POST",
-            "url": "{{authUrl}}/api/auth/signup",
+            "url": "{{baseUrl}}/api/auth/signup",
             "header": [
               {
                 "key": "Content-Type",
@@ -159,7 +181,7 @@
               "type": "noauth"
             },
             "method": "POST",
-            "url": "{{authUrl}}/api/auth/login",
+            "url": "{{baseUrl}}/api/auth/login",
             "header": [
               {
                 "key": "Content-Type",
@@ -195,7 +217,7 @@
               "type": "noauth"
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -233,7 +255,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -271,7 +293,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -314,7 +336,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -352,7 +374,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -398,7 +420,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -456,7 +478,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -497,7 +519,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -538,7 +560,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -579,7 +601,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan",
+            "url": "{{baseUrl}}/api/orchestrator/plan",
             "header": [
               {
                 "key": "Content-Type",
@@ -615,7 +637,7 @@
               "type": "noauth"
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "header": [
               {
                 "key": "Content-Type",
@@ -653,7 +675,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "header": [
               {
                 "key": "Content-Type",
@@ -691,7 +713,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "header": [
               {
                 "key": "Content-Type",
@@ -729,7 +751,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "header": [
               {
                 "key": "Content-Type",
@@ -767,7 +789,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "header": [
               {
                 "key": "Content-Type",
@@ -813,7 +835,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "header": [
               {
                 "key": "Content-Type",
@@ -852,7 +874,7 @@
               ]
             },
             "method": "POST",
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply",
+            "url": "{{baseUrl}}/api/orchestrator/apply",
             "header": [
               {
                 "key": "Content-Type",
@@ -907,7 +929,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Ativa o escalamento automático da frota a 60%\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -947,7 +969,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Põe a frota a escalar sozinha até 20 réplicas\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -996,7 +1018,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Põe a frota a escalar sozinha até 4 réplicas\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1039,7 +1061,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{hpaAction}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1079,7 +1101,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Escala o serviço da frota para 3 réplicas\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1124,7 +1146,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Põe o processador do HPA da frota a 50%\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1163,7 +1185,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{hpaAction}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1201,7 +1223,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {\n    \"action\": \"hpa\",\n    \"component\": \"fleet\",\n    \"minReplicas\": 4,\n    \"maxReplicas\": 2,\n    \"cpuPercent\": 70\n  }\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1239,7 +1261,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {\n    \"action\": \"hpa\",\n    \"component\": \"fleet\",\n    \"minReplicas\": 1,\n    \"maxReplicas\": 3,\n    \"cpuPercent\": 95\n  }\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         }
       ]
@@ -1284,7 +1306,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Desliga a frota\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1330,7 +1352,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Desliga o escalamento automático da frota\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1369,7 +1391,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{hpaOffAction}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1407,7 +1429,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{hpaOffAction}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1445,7 +1467,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {\n    \"action\": \"hpaOff\",\n    \"component\": \"orchestrator\"\n  }\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         }
       ]
@@ -1505,7 +1527,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Põe a frota com 300m de processador máximo\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1544,7 +1566,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{resourcesAction}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1585,7 +1607,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Dá 4 núcleos à frota\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1626,7 +1648,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Põe a frota com 2 GB de memória máxima\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1664,7 +1686,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {\n    \"action\": \"resources\",\n    \"component\": \"fleet\",\n    \"cpuRequest\": 300,\n    \"cpuLimit\": 100,\n    \"memoryRequest\": 64,\n    \"memoryLimit\": 128\n  }\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1702,7 +1724,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {\n    \"action\": \"resources\",\n    \"component\": \"ollama\",\n    \"cpuRequest\": 100,\n    \"cpuLimit\": 500,\n    \"memoryRequest\": 128,\n    \"memoryLimit\": 256\n  }\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1745,7 +1767,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{resourcesRestore}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         }
       ]
@@ -1799,7 +1821,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Limita cada container do namespace a 3 núcleos e 6 GB de memória\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1838,7 +1860,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{limitRangeAction}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1880,7 +1902,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Nenhum container do cluster pode usar mais de 8 GB de memória\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1918,7 +1940,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{limitRangeAction}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -1958,7 +1980,7 @@
               "mode": "raw",
               "raw": "{\n  \"instruction\": \"Limita todos os containers do namespace a meio núcleo\"\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/plan"
+            "url": "{{baseUrl}}/api/orchestrator/plan"
           }
         },
         {
@@ -1969,7 +1991,7 @@
               "script": {
                 "exec": [
                   "pm.test('Status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Mensagem: O LimitRange já tem estes valores.', () => pm.expect(pm.response.json().message).to.include('O LimitRange já tem estes valores.'));"
+                  "pm.test('Mensagem: A ação não muda nenhum valor do LimitRange.', () => pm.expect(pm.response.json().message).to.include('A ação não muda nenhum valor do LimitRange.'));"
                 ]
               }
             }
@@ -1996,7 +2018,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {{limitRangeAction}}\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -2034,7 +2056,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {\n    \"action\": \"limitRange\",\n    \"cpuLimit\": 3000,\n    \"memoryLimit\": 1024\n  }\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         },
         {
@@ -2072,7 +2094,7 @@
               "mode": "raw",
               "raw": "{\n  \"action\": {\n    \"action\": \"limitRange\",\n    \"component\": \"fleet\",\n    \"cpuLimit\": 3000,\n    \"memoryLimit\": 8192\n  }\n}"
             },
-            "url": "{{orchestratorUrl}}/api/orchestrator/apply"
+            "url": "{{baseUrl}}/api/orchestrator/apply"
           }
         }
       ]
@@ -2104,7 +2126,7 @@
               ]
             },
             "method": "DELETE",
-            "url": "{{authUrl}}/api/users/me"
+            "url": "{{baseUrl}}/api/users/me"
           }
         },
         {
@@ -2125,7 +2147,7 @@
               "type": "noauth"
             },
             "method": "POST",
-            "url": "{{authUrl}}/api/auth/login",
+            "url": "{{baseUrl}}/api/auth/login",
             "header": [
               {
                 "key": "Content-Type",
@@ -2143,12 +2165,12 @@
   ],
   "variable": [
     {
-      "key": "authUrl",
-      "value": "http://localhost:3001"
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
     },
     {
       "key": "orchestratorUrl",
-      "value": "http://localhost:3005"
+      "value": ""
     },
     {
       "key": "password",

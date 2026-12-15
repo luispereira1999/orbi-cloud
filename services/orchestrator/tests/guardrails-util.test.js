@@ -260,7 +260,7 @@ describe('checkAction: LimitRange', () => {
    test('recusa os mesmos valores do LimitRange atual', () => {
       expect(checkAction(limitRange({ cpuLimit: 2000, memoryLimit: 4096 }), minLimitRange)).toEqual({
          allowed: false,
-         reason: 'O LimitRange já tem estes valores.'
+         reason: 'A ação não muda nenhum valor do LimitRange.'
       });
    });
 
