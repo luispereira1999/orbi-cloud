@@ -43,6 +43,9 @@ components:
       AUTH_SERVICE_URL: http://auth:3001
       FLEET_SERVICE_URL: http://fleet:3002
       PROXY_TIMEOUT_MS: 10000
+      ORCHESTRATOR_SERVICE_URL: http://orchestrator:3005
+      # mais do que o OLLAMA_TIMEOUT_MS do Orquestrador, para ser ele a responder quando o modelo demora demais
+      ORCHESTRATOR_TIMEOUT_MS: 130000
       JWKS_URL: http://auth:3001/internal/jwks.json
       JWT_ISSUER: orbi-auth
 

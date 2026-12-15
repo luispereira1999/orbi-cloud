@@ -4,7 +4,7 @@
   "private": true,
   "description": "Comandos do Orbi para todos os componentes de uma vez (documentação, testes unitários e de integração) e testes de sistema: percursos completos pelo gateway e pelos microsserviços, com uma coleção Postman executada pelo Newman. Cada serviço tem o seu próprio package.json.",
   "scripts": {
-    "api-docs": "npm --prefix services/auth run api-docs && npm --prefix services/fleet run api-docs && npm --prefix gateway run api-docs",
+    "api-docs": "npm --prefix services/auth run api-docs && npm --prefix services/fleet run api-docs && npm --prefix services/orchestrator run api-docs && npm --prefix gateway run api-docs",
     "test:unit": "npm --prefix services/auth run test:unit && npm --prefix services/fleet run test:unit && npm --prefix services/orchestrator run test:unit && npm --prefix gateway run test:unit",
     "test:integration": "npm --prefix services/auth run test:integration && npm --prefix services/fleet run test:integration && npm --prefix gateway run test:integration",
     "test:system": "node tests/run-system-tests.js",

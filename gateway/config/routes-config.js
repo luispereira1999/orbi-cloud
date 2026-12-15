@@ -3,7 +3,7 @@
  *
  * Para ligar um microsserviço novo ao gateway, basta acrescentá-lo a esta lista e pôr o seu endereço no '.env'.
  *
- * @updatedAt  19-11-2026
+ * @updatedAt  15-12-2026
  */
 
 
@@ -11,7 +11,7 @@
 const proxyTimeout = Number(process.env.PROXY_TIMEOUT_MS);
 
 // cada microsserviço tem um nome curto (usado na rota de estado: '/api/status/<id>'), o nome (usado nas mensagens de erro),
-// o endereço e os prefixos das suas rotas.
+// o endereço e os prefixos das suas rotas (e, se precisar de outro que não o 'PROXY_TIMEOUT_MS', o tempo máximo de espera).
 // o caminho não é alterado: um pedido a '/api/auth/login' no gateway chega ao microsserviço como '/api/auth/login'
 const services = [
    {
@@ -27,6 +27,23 @@ const services = [
       prefixes: ['/api/vehicles', '/api/zones']
    }
 ];
+
+// o Orquestrador é opcional: só existe no Kubernetes (sem o seu endereço, ex: no Docker Compose, não tem rota no gateway).
+// tem um tempo de espera próprio, porque o modelo de linguagem pode demorar mais do que os outros microsserviços
+if (process.env.ORCHESTRATOR_SERVICE_URL) {
+   const timeout = Number(process.env.ORCHESTRATOR_TIMEOUT_MS);
+
+   if (!Number.isInteger(timeout) || timeout <= 0)
+      throw new Error('Falta no \'.env\' o tempo máximo de espera pelo Orquestrador, em milissegundos (ORCHESTRATOR_TIMEOUT_MS).');
+
+   services.push({
+      id: 'orchestrator',
+      name: 'Orquestrador',
+      target: process.env.ORCHESTRATOR_SERVICE_URL,
+      prefixes: ['/api/orchestrator'],
+      timeout: timeout
+   });
+}
 
 // rotas encaminhadas para os microsserviços que não exigem token.
 // as rotas do próprio gateway ('/api', '/api/status/<id>' e '/api-docs') também são públicas, mas não passam pela validação do token

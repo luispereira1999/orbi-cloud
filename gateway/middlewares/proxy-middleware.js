@@ -4,7 +4,7 @@
  * O pedido é repetido ao microsserviço com o mesmo método, cabeçalhos e corpo,
  * e a resposta volta para o cliente tal como o microsserviço a enviou.
  *
- * @updatedAt  23-10-2026
+ * @updatedAt  15-12-2026
  */
 
 
@@ -88,7 +88,8 @@ function getCommonOptions(service) {
       // acrescenta os cabeçalhos 'X-Forwarded-*', para o microsserviço saber o endereço de quem fez o pedido
       xfwd: true,
 
-      proxyTimeout: proxyTimeout,
+      // o tempo de espera do próprio microsserviço, se tiver um (ex: o Orquestrador)
+      proxyTimeout: service.timeout ?? proxyTimeout,
 
       on: {
          // marca o pedido quando o microsserviço excede o tempo limite, para o distinguir de um microsserviço desligado
