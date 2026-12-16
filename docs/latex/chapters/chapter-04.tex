@@ -2,7 +2,7 @@
 % ---- 4 Refatorização Cloud-Native ----
 % ----
 \chapter{Refatorização Cloud-Native}\label{sec:refatorizacao}
-% [falta: capítulo de Luís Ribeiro: Dockerfiles com duas etapas, probes no gateway, na Autenticação e na Frota, chaves RSA de um Secret, teste com duas réplicas]
+% [falta: teste com duas réplicas]
 Este capítulo descreve as alterações feitas aos microsserviços para seguirem os princípios \textit{cloud-native} apresentados no capítulo~\ref{sec:enquadramento}. As regras de negócio e as rotas da API já existentes não mudaram: mudou a forma como cada componente é construído, configurado e executado. O \textit{Docker Compose} continua a servir para programar no computador local.
 
 \section{Containerização Otimizada}\label{sec:containerizacao}
@@ -10,7 +10,6 @@ Antes, cada componente tinha um \textit{Dockerfile} com uma única etapa, que pa
 
 As duas etapas usam a variante \textit{alpine} do \textit{Node.js}, a mais pequena. A imagem final continua a ser executada com o utilizador \texttt{node} e não com o administrador do sistema, para limitar o que um atacante conseguiria fazer se entrasse num \textit{container}. A tabela seguinte mostra o tamanho de cada imagem antes e depois da alteração.
 
-% [falta: medir o tamanho das imagens]
 \begin{table}[H]
 \caption{Tamanho das imagens antes e depois das duas etapas.}\label{tab:tamanho-imagens}
 \centering
@@ -18,13 +17,13 @@ As duas etapas usam a variante \textit{alpine} do \textit{Node.js}, a mais peque
 \hline
 \textbf{Componente} & \textbf{Antes} & \textbf{Depois} \\
 \hline
-API Gateway & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+API Gateway & 282 MB & 267 MB \\
 \hline
-Autenticação & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+Autenticação & 288 MB & 272 MB \\
 \hline
-Frota & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+Frota & 289 MB & 272 MB \\
 \hline
-Orquestrador & Não existia & \textbf{[a preencher]} \\
+Orquestrador & Não existia & 359 MB \\
 \hline
 \end{tabularx}
 \end{table}

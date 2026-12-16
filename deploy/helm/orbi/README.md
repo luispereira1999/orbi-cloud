@@ -25,7 +25,7 @@ Instala a Orbi inteira no Kubernetes com um só `helm install`: o gateway, a Aut
 Na primeira vez:
 
 ```powershell
-minikube start --memory=7168 --cpus=4 --cni=calico
+minikube start --memory=6144 --cpus=4 --cni=calico
 minikube addons enable metrics-server
 ```
 

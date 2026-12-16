@@ -6,7 +6,6 @@ A Orbi é uma plataforma para gerir o aluguer de bicicletas elétricas partilhad
 
 Para este trabalho, o sistema foi ajustado para o foco ficar na modernização \textit{cloud-native}: foram retirados os microsserviços das Viagens e da Faturação, que dependiam de serviços externos de pagamentos e de moradas. A Orbi ficou com a Autenticação e Utilizadores e a Frota.
 
-% [falta: fases 1, 2 e 4]
 A partir deste sistema, os autores modernizaram a Orbi segundo os padrões \textit{cloud-native}. Os microsserviços foram adaptados para funcionarem num \textit{cluster} \textit{Kubernetes}, todo o sistema foi empacotado num Helm Chart, os testes e a publicação das imagens foram automatizados e foi acrescentado um novo microsserviço com inteligência artificial, capaz de gerir o \textit{cluster} a partir de instruções escritas em linguagem natural.
 
 \section{Objetivos}\label{sec:objetivos}

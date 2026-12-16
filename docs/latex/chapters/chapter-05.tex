@@ -2,7 +2,6 @@
 % ---- 5 Helm Chart ----
 % ----
 \chapter{Helm Chart}\label{sec:helm}
-% [falta: capítulo de Daniel Sousa: o Helm Chart todo]
 Este capítulo descreve o Helm Chart que empacota toda a Orbi. Com ele, o sistema completo instala-se no \textit{Minikube} com um único comando, e a mesma estrutura serve também para o AKS.
 
 \section{Estrutura do Chart}\label{sec:estrutura-chart}
@@ -10,7 +9,6 @@ O Chart fica na pasta \texttt{deploy/helm/orbi} do repositório. É um único Ch
 
 A tabela seguinte mostra os ficheiros principais.
 
-% [falta: confirmar os nomes dos ficheiros com o Chart]
 \begin{table}[H]
 \caption{Ficheiros principais do Helm Chart.}\label{tab:ficheiros-chart}
 \centering
@@ -43,11 +41,9 @@ A tabela seguinte mostra os ficheiros principais.
 O ficheiro \texttt{values.yaml} reúne tudo o que pode mudar de uma instalação para outra. Para cada componente, é possível configurar a imagem, o número de réplicas, a porta, os recursos reservados e máximos de processador e de memória (\texttt{resources.requests} e \texttt{resources.limits}) e as variáveis de ambiente que não são secretas.
 Por exemplo, a parte da Frota tem esta forma:
 
-% [falta: confirmar os valores com o Chart]
 {\small
 \begin{verbatim}
 fleet:
-  image: ghcr.io/luispereira1999/orbi-fleet
   replicas: 1
   port: 3002
   resources:
@@ -61,7 +57,7 @@ fleet:
 
 Os recursos reservados garantem que cada componente tem espaço no \textit{cluster}, e os máximos impedem que um componente com problemas consuma os recursos dos outros. A etiqueta das imagens é um valor comum a todos os componentes, para instalar sempre a mesma versão do sistema. Qualquer valor pode ser alterado no comando de instalação, com a opção \texttt{-{}-set}, ou num ficheiro de valores à parte. Para o AKS, um ficheiro de valores próprio muda apenas o que é diferente na \textit{cloud}, como o acesso por HTTPS e os recursos.
 
-O \textit{Minikube} tem de ser iniciado com cerca de 8 GB de memória e quatro processadores, por causa do modelo de linguagem, e com o \textit{Calico}, para as NetworkPolicies.
+O \textit{Minikube} tem de ser iniciado com cerca de 6 GB de memória e quatro processadores, por causa do modelo de linguagem, e com o \textit{Calico}, para as NetworkPolicies.
 Precisa também do \textit{metrics-server}, de que se fala na secção seguinte.
 Depois de o \textit{cluster} estar preparado, todo o sistema instala-se com um único comando:
 

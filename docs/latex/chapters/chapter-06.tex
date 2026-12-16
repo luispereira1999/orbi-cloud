@@ -6,7 +6,6 @@ Este capítulo descreve o Orquestrador, o microsserviço que permite ao administ
 
 \section{Visão Geral}\label{sec:ia-visao}
 O Orquestrador é um microsserviço em \textit{Node.js}, como os restantes, e só é usado no \textit{Kubernetes}, porque é o \textit{cluster} que ele gere. Por isso, não faz parte do \textit{Docker Compose} usado para programar localmente.
-% [falta: rota no gateway]
 O Orquestrador é acessível através da API Gateway, como os outros microsserviços. Só o administrador o pode usar: em cada pedido, o próprio Orquestrador confirma que o \textit{token} é válido e que pertence a um administrador. Cada instrução é tratada em dois passos, cada um com a sua rota:
 
 \begin{enumerate}
@@ -17,9 +16,7 @@ O Orquestrador é acessível através da API Gateway, como os outros microsservi
 Separar os dois passos permite ao administrador ver o resultado antes de alterar o \textit{cluster}, o que é importante porque um modelo de linguagem pode interpretar mal uma instrução. O Orquestrador não guarda o plano entre os dois passos. No segundo passo, recebe apenas a ação e constrói outra vez o manifesto a partir dela, por isso nunca usa um manifesto vindo de fora, e uma ação alterada pelo caminho também passa por todas as verificações. Como não guarda nada entre pedidos, o Orquestrador é um componente sem estado e pode ter várias réplicas, qualquer uma capaz de tratar qualquer pedido.
 
 \section{Interface em Linguagem Natural}\label{sec:ia-linguagem}
-% [falta: Ollama no cluster]
 Para interpretar as instruções, o Orquestrador usa um modelo de linguagem gratuito, executado dentro do próprio \textit{cluster} com o \textit{Ollama} \parencite{ollama}. O modelo escolhido é o \textit{Qwen2.5} \parencite{qwen2024qwen25}, um modelo de linguagem de código aberto, na versão de três mil milhões de parâmetros, que é suficientemente pequena para correr sem placa gráfica, embora mais devagar do que com uma.
-% [falta: rota no gateway]
 Como a resposta pode demorar mais do que os outros pedidos, a API Gateway dá mais tempo às rotas do Orquestrador.
 O Orquestrador comunica com o \textit{Ollama} através de uma API compatível com a da \textit{OpenAI}, por isso trocar de modelo ou passar para um serviço na \textit{cloud} é só uma alteração de configuração (o endereço e o nome do modelo).
 
@@ -46,7 +43,7 @@ Cada ação corresponde a uma alteração a um objeto do \textit{Kubernetes}. O 
    \item \textbf{Escalar} um componente, alterando o número de réplicas do seu Deployment;
    \item \textbf{Escalamento automático}, criando, alterando ou removendo o HPA de um componente, com o mínimo e o máximo de réplicas e a percentagem de processador;
    \item \textbf{Mudar os recursos} de um componente, alterando os valores reservados e máximos de processador e de memória no seu Deployment;
-% [falta: LimitRange e NetworkPolicies]
+% [falta: NetworkPolicies]
    \item \textbf{Limitar o \textit{namespace}}, criando um LimitRange com o máximo de processador e de memória por \textit{container};
    \item \textbf{Regras de rede}, aplicando uma das duas NetworkPolicies predefinidas, que isolam cada base de dados para só aceitar ligações do seu microsserviço.
 \end{itemize}
@@ -66,7 +63,6 @@ A tabela seguinte mostra alguns exemplos.
 \hline
 "Escala o serviço da frota para 4 réplicas" & Escalar a Frota para quatro réplicas & Permitida \\
 \hline
-% [falta: LimitRange]
 "Garante limites estritos de CPU no namespace" & LimitRange com um máximo de processador por \textit{container} & Permitida \\
 \hline
 "Põe o gateway a escalar sozinho até 5 réplicas" & HPA da API Gateway com um máximo de cinco réplicas & Permitida \\
@@ -92,7 +88,7 @@ As regras de segurança são verificadas no código do Orquestrador e não pelo 
    \item ao escalar, o número de réplicas fica entre uma e cinco;
    \item no HPA, o máximo de réplicas é conhecido (dito pelo administrador ou vindo do HPA atual), o mínimo e o máximo ficam entre uma e cinco, com o mínimo nunca acima do máximo, e a percentagem de processador fica entre 10\% e 90\%;
    \item nos recursos de um componente, o processador fica entre 10 milésimos de núcleo e um núcleo e a memória entre 64 MiB e 1 GiB por \textit{container}, os valores reservados nunca ficam acima dos máximos e pelo menos um dos valores muda;
-% [falta: LimitRange e NetworkPolicies]
+% [falta: NetworkPolicies]
    \item os máximos de um LimitRange nunca ficam abaixo do maior limite que o Helm Chart dá aos componentes, para não impedir o \textit{MySQL} ou o \textit{Ollama} de voltarem a arrancar, nem abaixo do máximo permitido nos recursos de um componente;
    \item as NetworkPolicies são sempre uma das duas predefinidas, que só restringem as ligações às bases de dados e nunca abrem acessos novos;
    \item nada é apagado, exceto o HPA de um componente, quando o administrador desativa o escalamento automático, e só se esse HPA existir;
@@ -101,7 +97,6 @@ As regras de segurança são verificadas no código do Orquestrador e não pelo 
 
 O MiB (mebibyte) é a unidade de memória do \textit{Kubernetes}, um pouco maior do que o megabyte. O Orquestrador também recusa os casos em que não sabe que objeto alterar: um componente com dois HPA ou, ao mudar os recursos, um Deployment com mais do que um \textit{container}.
 
-% [falta: Helm Chart]
 Uma ação que não cumpra estas regras é recusada, com o motivo, e nunca é enviada ao \textit{cluster}. Os máximos das réplicas e dos recursos são valores da configuração do Orquestrador, que se ajustam no Helm Chart, e nunca mudam com uma instrução do administrador. Os outros limites estão fixos no código.
 
 Cada alteração aplicada fica escrita nos registos do serviço, isto é, nas mensagens de texto que o Orquestrador escreve enquanto corre e que o \textit{Kubernetes} guarda para cada pod. Cada mensagem tem o identificador do administrador que pediu a alteração, a ação e os valores antes e depois. As ações recusadas pelas regras não ficam nos registos. Os registos de um pod perdem-se quando o pod é substituído e, com várias réplicas, cada pod tem os seus.
@@ -115,5 +110,4 @@ As alterações são aplicadas com o \textit{server-side apply}, uma forma de al
 
 Tanto no plano como antes de aplicar, o Orquestrador faz um ensaio no próprio servidor do \textit{Kubernetes} (\textit{dry-run}), que valida a alteração sem a gravar: confirma, por exemplo, que o manifesto é válido e que o Orquestrador tem permissão para a fazer. Se o ensaio falhar, a ação é recusada e nada é alterado. No entanto, o \textit{dry-run} não confirma que o \textit{cluster} tem espaço para os recursos novos. Se não tiver, a alteração é aceite, mas os pods novos ficam à espera de espaço e o serviço continua com os pods antigos. A única função do Orquestrador que apaga objetos só sabe apagar HPA, por isso, mesmo com um erro noutra parte do código, nunca apaga outro tipo de objeto.
 
-% [falta: Helm Chart]
 Por fim, as permissões da ServiceAccount limitam o Orquestrador, mesmo que o código tenha um erro. Só pode ler e alterar os Deployments, ler, criar e alterar os HPA, os LimitRanges e as NetworkPolicies do \textit{namespace} da Orbi, e apagar os HPA, para desativar o escalamento automático. Não tem acesso aos Secrets nem a outros \textit{namespaces}, e não pode apagar nenhum outro objeto.

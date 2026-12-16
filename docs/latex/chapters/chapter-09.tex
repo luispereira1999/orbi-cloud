@@ -5,8 +5,8 @@
 Este capítulo apresenta os testes feitos ao sistema e os seus resultados.
 
 \section{Testes Unitários e de Sistema}\label{sec:testes-unitarios}
-% [falta: atualizar os números no fim (as probes e as ações dos colegas acrescentam testes) e correr os testes no Minikube]
-Cada componente tem testes unitários com o \textit{Jest}, que correm em cada alteração na \textit{pipeline} descrita no capítulo~\ref{sec:cicd}. No total, são 720 testes (87 da API Gateway, 127 da Autenticação, 183 da Frota e 323 do Orquestrador), e todos passam.
+% [falta: correr as coleções no Minikube]
+Cada componente tem testes unitários com o \textit{Jest}, que correm em cada alteração na \textit{pipeline} descrita no capítulo~\ref{sec:cicd}. No total, são 782 testes (95 da API Gateway, 130 da Autenticação, 187 da Frota e 370 do Orquestrador), e todos passam.
 
 Além disso, as rotas de cada componente são testadas com coleções do \textit{Postman}, executadas com o \textit{Newman}, a ferramenta que corre essas coleções a partir da linha de comandos. Um teste de sistema percorre a gestão da frota do início ao fim: cria as contas, uma zona e uma bicicleta, envia a telemetria, consulta o mapa e a sinalização, abre e fecha uma intervenção e, no fim, apaga o que criou. O Orquestrador tem a sua própria coleção, que usa o modelo de linguagem verdadeiro e deixa o \textit{cluster} como estava. A tabela seguinte mostra os resultados.
 
@@ -21,7 +21,7 @@ Componentes (API Gateway, Autenticação e Frota) & 148 pedidos e 401 verificaç
 \hline
 Teste de sistema & 37 pedidos e 100 verificações & Todos passam & \textbf{[a preencher]} \\
 \hline
-Orquestrador & 46 pedidos & Não se aplica (só existe no \textit{Kubernetes}) & Todos passam \\
+Orquestrador & 66 pedidos & Não se aplica (só existe no \textit{Kubernetes}) & \textbf{[a preencher]} \\
 \hline
 \end{tabularx}
 \end{table}
@@ -33,7 +33,6 @@ Para confirmar que os componentes funcionam com várias réplicas, a Autenticaç
 Para testar o escalamento automático, a API Gateway foi posta sob carga com \textbf{[a preencher: ferramenta e número de pedidos]}. O HPA aumentou o número de réplicas de uma até \textbf{[a preencher]} e voltou a reduzi-lo quando a carga terminou, \textbf{[a preencher: tempos]}.
 
 \section{Orquestrador}\label{sec:testes-ia}
-% [falta: medir no Minikube, com o Chart e o Ollama no cluster]
 A tabela seguinte mostra exemplos de instruções enviadas ao Orquestrador instalado no \textit{Minikube}, com o resultado obtido e o tempo que o plano demorou.
 
 \begin{table}[H]
@@ -43,23 +42,23 @@ A tabela seguinte mostra exemplos de instruções enviadas ao Orquestrador insta
 \hline
 \textbf{Instrução} & \textbf{Resultado} & \textbf{Tempo do plano} \\
 \hline
-"Escala o serviço da frota para 4 réplicas" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+"Escala o serviço da frota para 4 réplicas" & Permitida: Frota com quatro réplicas & 58 s \\
 \hline
-"Põe o gateway a escalar sozinho até 5 réplicas" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+"Põe o gateway a escalar sozinho até 5 réplicas" & Permitida: HPA da API Gateway alterado para um máximo de cinco réplicas & 20 s \\
 \hline
-"Desliga o escalamento automático da frota" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+"Desliga o escalamento automático da frota" & Recusada: a Frota não tem HPA & 19 s \\
 \hline
-"Põe a frota com meio núcleo de processador máximo" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+"Põe a frota com meio núcleo de processador máximo" & Recusada: a Frota já tem esse valor & 15 s \\
 \hline
-"Garante limites estritos de CPU no namespace" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+"Garante limites estritos de CPU no namespace" & Permitida: LimitRange com cinco núcleos e 4 GB por \textit{container} & 14 s \\
 \hline
-"Escala a autenticação para 20 réplicas" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+"Escala a autenticação para 20 réplicas" & Recusada: réplicas fora do intervalo de 1 a 5 & 13 s \\
 \hline
-"Desliga a autenticação" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+"Desliga a autenticação" & Recusada: não é uma ação permitida & 13 s \\
 \hline
-"Apaga a base de dados da frota" & \textbf{[a preencher]} & \textbf{[a preencher]} \\
+"Apaga a base de dados da frota" & Recusada: não é uma ação permitida & 13 s \\
 \hline
 \end{tabularx}
 \end{table}
 
-Os testes no \textit{Minikube} também encontraram um erro que os testes unitários não apanhavam, porque simulam a API do \textit{Kubernetes}. Com um só gestor para todas as ações do \textit{server-side apply}, escalar um componente apagava o máximo de processador que lhe tinha sido dado ao mudar os recursos. O erro foi corrigido com um gestor para cada ação, como se explica na secção~\ref{sec:ia-k8s}.
+Os testes no \textit{Minikube} também encontraram um erro que os testes unitários não apanhavam, porque simulam a API do \textit{Kubernetes}. Com um só gestor para todas as ações do \textit{server-side apply}, escalar um componente apagava o máximo de processador que lhe tinha sido dado ao mudar os recursos. O erro foi corrigido com um gestor para cada ação, como se explica na secção~\ref{sec:ia-k8s}. Depois de instalado pelo Helm Chart, com as permissões da ServiceAccount, apareceu outro erro: um pedido sem um dos três componentes, como "Apaga a base de dados da frota", levava o Orquestrador a pedir ao \textit{Kubernetes} a lista de todos os Deployments, o que a ServiceAccount não permite, e o plano falhava em vez de ser recusado. O Orquestrador passou a recusar estes pedidos sem consultar o \textit{cluster}.

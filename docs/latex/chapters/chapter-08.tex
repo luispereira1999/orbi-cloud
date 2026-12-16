@@ -5,11 +5,11 @@
 Este capítulo explica como instalar e usar a Orbi num \textit{cluster} \textit{Minikube} e como foi publicada no AKS.
 
 \section{Pré-requisitos}\label{sec:pre-requisitos}
-Para instalar a Orbi num \textit{cluster} local são precisos o \textit{Docker}, o \textit{Minikube}, o \texttt{kubectl} (a ferramenta de linha de comandos do \textit{Kubernetes}) e o Helm. Como se referiu no capítulo~\ref{sec:helm}, o \textit{cluster} tem de ser criado com cerca de 8 GB de memória e quatro processadores, por causa do modelo de linguagem, com o \textit{Calico}, sem o qual as NetworkPolicies não têm efeito, e com o \textit{metrics-server}, de que o HPA precisa para saber o uso do processador:
+Para instalar a Orbi num \textit{cluster} local são precisos o \textit{Docker}, o \textit{Minikube}, o \texttt{kubectl} (a ferramenta de linha de comandos do \textit{Kubernetes}) e o Helm. Como se referiu no capítulo~\ref{sec:helm}, o \textit{cluster} tem de ser criado com cerca de 6 GB de memória e quatro processadores, por causa do modelo de linguagem, com o \textit{Calico}, sem o qual as NetworkPolicies não têm efeito, e com o \textit{metrics-server}, de que o HPA precisa para saber o uso do processador:
 
 {\small
 \begin{verbatim}
-minikube start --cni=calico --memory=8192 --cpus=4
+minikube start --cni=calico --memory=6144 --cpus=4
 minikube addons enable metrics-server
 \end{verbatim}
 }
@@ -33,8 +33,7 @@ Helm & 4.3.2 \\
 \hline
 \textit{Node.js} (nas imagens) & 24 \\
 \hline
-% [falta: confirmar a versão do Ollama da imagem do Chart]
-\textit{Ollama} & 0.40.17 \\
+\textit{Ollama} & 0.40.22 \\
 \hline
 Modelo de linguagem & \textit{Qwen2.5} 3B \\
 \hline
@@ -42,7 +41,7 @@ Modelo de linguagem & \textit{Qwen2.5} 3B \\
 \end{table}
 
 \section{Instalação}\label{sec:instalacao-helm}
-% [falta: Helm Chart (Daniel Sousa): confirmar os passos e os nomes]
+% [falta: confirmar uma instalação de raiz só com as imagens do GHCR]
 Com o \textit{cluster} preparado, a Orbi instala-se a partir da pasta do repositório com um único comando:
 
 {\small
@@ -62,7 +61,6 @@ kubectl get pods -n orbi
 No fim da instalação, o Helm mostra o comando para ler a palavra-passe do primeiro administrador, que foi gerada nesse momento.
 
 \section{Utilização}\label{sec:utilizacao}
-% [falta: Helm Chart e rota do Orquestrador no gateway]
 A API Gateway é a única porta de entrada do sistema. No \textit{Minikube}, o seu endereço obtém-se com:
 
 {\small

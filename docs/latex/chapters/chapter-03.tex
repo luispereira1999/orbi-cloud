@@ -17,11 +17,9 @@ A aplicação tem três componentes:
 
 Cada microsserviço tem a sua própria base de dados \textit{MySQL} e nenhum lê a base de dados do outro. Os componentes comunicam por pedidos REST. Por exemplo, a API Gateway pergunta à Autenticação se a conta de quem faz o pedido ainda existe.
 
-% [falta: Ollama no cluster]
 Neste trabalho foi acrescentado um novo microsserviço, o Orquestrador, com o módulo de inteligência artificial que gere o \textit{cluster} a partir de instruções em linguagem natural. Para interpretar essas instruções, o Orquestrador usa um modelo de linguagem executado dentro do próprio \textit{cluster}, com o \textit{Ollama}, uma ferramenta que executa modelos de linguagem em máquinas próprias, sem depender de serviços pagos.
 
 \section{Componentes no Kubernetes}\label{sec:componentes-k8s}
-% [falta: Helm Chart e GitHub Actions]
 Todos os componentes ficam num único \textit{namespace} do \textit{Kubernetes}. A tabela seguinte mostra como cada componente é executado.
 
 \begin{table}[H]
@@ -55,10 +53,10 @@ A figura seguinte mostra a organização do sistema no \textit{cluster}.
 \end{figure}
 
 \section{Rede e Segurança}\label{sec:rede-seguranca}
-% [falta: Helm Chart e AKS (forma do HTTPS)]
+% [falta: AKS (forma do HTTPS)]
 Só a API Gateway é acessível de fora do \textit{cluster}. No \textit{Minikube}, é através de um Service do tipo NodePort, no qual se abre uma porta fixa em cada nó do \textit{cluster}. No AKS, recebe os pedidos por HTTPS, como se descreve no capítulo~\ref{sec:instalacao}. Os restantes componentes têm apenas endereços internos, por isso as bases de dados e as rotas que os componentes só usam entre si não são alcançáveis de fora.
 
 A identidade dos utilizadores é validada com \textit{tokens} JWT (\textit{JSON Web Token}), um formato de \textit{token} assinado digitalmente, como já acontecia antes deste trabalho. A Autenticação assina cada \textit{token} com uma chave privada que só ela conhece, e a API Gateway e todos os microsserviços, incluindo a própria Autenticação e o Orquestrador, confirmam a assinatura com a chave pública correspondente. A API Gateway verifica quem faz o pedido, e cada microsserviço verifica o que esse perfil pode fazer. As rotas do Orquestrador só são acessíveis ao administrador.
 
-% [falta: NetworkPolicies e Helm Chart (ServiceAccount)]
+% [falta: NetworkPolicies]
 O Orquestrador aplica duas NetworkPolicies, ou seja, duas regras que dizem que componentes podem comunicar entre si: uma para cada base de dados, para que só aceite ligações do seu microsserviço, a Autenticação ou a Frota, como se descreve no capítulo~\ref{sec:ia}. Estas regras só têm efeito se o \textit{cluster} usar uma rede que as suporte, e no \textit{Minikube} isso obriga a iniciá-lo com o \textit{Calico}, um \textit{plugin} de rede que as suporta. Por fim, o Orquestrador tem uma ServiceAccount própria, uma identidade no \textit{Kubernetes} com permissões apenas sobre os objetos que pode alterar, para que um pedido mal interpretado nunca consiga mexer no resto do \textit{cluster}.
